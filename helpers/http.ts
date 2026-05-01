@@ -49,14 +49,37 @@ export async function apiRequest(
   const url = `${baseUrl.replace(/\/+$/, "")}${path.startsWith("/") ? path : `/${path}`}`;
 
   let res: Response;
-  const maxRetries = 3;
+  const maxRetries = 5;
   const baseDelay = 1000;
+
+  function getRetryDelay(status: number, headers: Headers, attempt: number): number | null {
+    if (status === 429) {
+      const retryAfter = headers.get("retry-after");
+      if (retryAfter) {
+        // Retry-After can be seconds or an HTTP-date
+        const asSeconds = Number(retryAfter);
+        if (!isNaN(asSeconds) && asSeconds > 0) {
+          return Math.min(asSeconds * 1000, 30_000);
+        }
+        const asDate = new Date(retryAfter);
+        if (!isNaN(asDate.getTime())) {
+          return Math.min(Math.max(asDate.getTime() - Date.now(), 0), 30_000);
+        }
+      }
+      // No valid Retry-After — exponential backoff
+      return Math.min(baseDelay * Math.pow(2, attempt), 16_000);
+    }
+    if (status === 502) {
+      return baseDelay * Math.pow(2, attempt);
+    }
+    return null;
+  }
 
   try {
     for (let attempt = 0; ; attempt++) {
       res = await fetch(url, { method, headers, body });
-      if (res.status !== 502 || attempt >= maxRetries) break;
-      const delay = baseDelay * Math.pow(2, attempt);
+      const delay = getRetryDelay(res.status, res.headers, attempt);
+      if (delay === null || attempt >= maxRetries) break;
       await new Promise((r) => setTimeout(r, delay));
     }
   } catch (err) {
