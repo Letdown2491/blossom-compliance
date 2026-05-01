@@ -2,13 +2,17 @@ const encoder = new TextEncoder();
 
 export async function sha256Hex(data: Uint8Array | string): Promise<string> {
   const bytes = typeof data === "string" ? encoder.encode(data) : data;
-  const hash = await crypto.subtle.digest("SHA-256", bytes);
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) throw new Error("crypto.subtle is not available");
+  const hash = await subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(hash))
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
 }
 
 export function randomBytes(length: number): Uint8Array {
+  const crypto = globalThis.crypto;
+  if (!crypto?.getRandomValues) throw new Error("crypto.getRandomValues is not available");
   return crypto.getRandomValues(new Uint8Array(length));
 }
 

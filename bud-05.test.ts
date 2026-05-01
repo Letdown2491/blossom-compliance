@@ -30,7 +30,7 @@ export const { run } = BudTest("BUD-05", false)
     check: async (baseUrl) => {
       const keyPair = generateKeyPair();
       const blob = await generateTestImage(baseUrl);
-      const auth = buildAuthEvent(keyPair, { t: "media", x: [blob.sha256] });
+      const auth = buildAuthEvent(keyPair, { t: "media", x: [blob.sha256], server: baseUrl });
       const res = await apiRequest("PUT", "/media", {
         baseUrl,
         body: blob.data,
@@ -62,8 +62,8 @@ export const { run } = BudTest("BUD-05", false)
     });
 
     // Spec: "MUST accept binary data" → success status
-    if (!MUST(STATUS(uploadRes, [200, 201], "PUT /media returns 200 or 201"))) return;
     TRACK_UPLOAD(blob.sha256, keyPair);
+    if (!MUST(STATUS(uploadRes, [200, 201], "PUT /media returns 200 or 201"))) return;
     if (uploadRes.authRequired) AUTH_REQUIRED();
 
     // Spec: "MUST respond with a Blob Descriptor"
@@ -93,8 +93,8 @@ export const { run } = BudTest("BUD-05", false)
       sha256: blob.sha256,
     });
 
+    TRACK_UPLOAD(blob.sha256, keyPair);
     if (MUST(STATUS(uploadRes, [200, 201], "X-SHA-256 header accepted"))) {
-      TRACK_UPLOAD(blob.sha256, keyPair);
       if (uploadRes.authRequired) AUTH_REQUIRED();
       SHOULD(DESCRIPTOR(uploadRes, "returns Blob Descriptor with X-SHA-256"));
     }
@@ -103,7 +103,7 @@ export const { run } = BudTest("BUD-05", false)
     // can't short-circuit with "blob already exists"
     const freshBlob = await generateTestImage(baseUrl);
     const wrongHash = "0".repeat(64);
-    const wrongAuth = buildAuthEvent(keyPair, { t: "media", x: [wrongHash] });
+    const wrongAuth = buildAuthEvent(keyPair, { t: "media", x: [wrongHash], server: baseUrl });
     const conflictRes = await apiRequest("PUT", "/media", {
       baseUrl,
       body: freshBlob.data,
@@ -130,7 +130,7 @@ export const { run } = BudTest("BUD-05", false)
 
     // HEAD with all headers — spec says 200 OK means upload would be accepted
     const hash1 = "d".repeat(64);
-    const auth1 = buildAuthEvent(keyPair, { t: "media", x: [hash1] });
+    const auth1 = buildAuthEvent(keyPair, { t: "media", x: [hash1], server: baseUrl });
     const headRes1 = await HEAD("/media", {
       baseUrl,
       headers: { Authorization: authHeader(auth1), "X-SHA-256": hash1, "X-Content-Type": "image/png", "X-Content-Length": "1024" },
@@ -146,7 +146,7 @@ export const { run } = BudTest("BUD-05", false)
 
     // HEAD without X-Content-Length → 411
     const hash2 = "1".repeat(64);
-    const auth2 = buildAuthEvent(keyPair, { t: "media", x: [hash2] });
+    const auth2 = buildAuthEvent(keyPair, { t: "media", x: [hash2], server: baseUrl });
     const headRes2 = await HEAD("/media", {
       baseUrl,
       headers: { Authorization: authHeader(auth2), "X-SHA-256": hash2, "X-Content-Type": "image/png" },
@@ -156,7 +156,7 @@ export const { run } = BudTest("BUD-05", false)
 
     // HEAD error with X-Reason — must be human-readable if present
     const hash3 = "2".repeat(64);
-    const auth3 = buildAuthEvent(keyPair, { t: "media", x: [hash3] });
+    const auth3 = buildAuthEvent(keyPair, { t: "media", x: [hash3], server: baseUrl });
     const headRes3 = await HEAD("/media", {
       baseUrl,
       headers: { Authorization: authHeader(auth3), "X-SHA-256": hash3, "X-Content-Type": "image/png", "X-Content-Length": "999999999999" },

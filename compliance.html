@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Blossom Compliance Tester</title>
+<script src="https://unpkg.com/preact@10/dist/preact.umd.js"></script>
+<script src="https://unpkg.com/preact@10/hooks/dist/hooks.umd.js"></script>
+<script src="https://unpkg.com/htm@3/dist/htm.umd.js"></script>
+<style>
+  :root { --bg: #0f172a; --surface: #1e293b; --surface2: #253449; --border: #334155; --text: #e2e8f0; --muted: #94a3b8; --pass: #22c55e; --fail: #ef4444; --warn: #f59e0b; --skip: #6b7280; --accent: #818cf8; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+  .container { max-width: 960px; margin: 0 auto; padding: 2rem; }
+  h1 { font-size: 1.5rem; margin-bottom: 0.25rem; display: flex; align-items: center; gap: 0.5rem; }
+  .subtitle { color: var(--muted); font-size: 0.85rem; margin-bottom: 1.5rem; }
+  .subtitle a { color: var(--accent); text-decoration: none; }
+  .input-row { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+  .input-row input { flex: 1; padding: 0.6rem 0.9rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font-size: 0.9rem; outline: none; }
+  .input-row input:focus { border-color: var(--accent); }
+  .input-row input::placeholder { color: var(--muted); }
+  button { padding: 0.6rem 1.4rem; border: none; border-radius: 6px; font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: opacity 0.15s; }
+  button:hover { opacity: 0.85; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-run { background: var(--accent); color: #fff; }
+  .progress-section { margin-bottom: 1.5rem; }
+  .progress-bar-outer { width: 100%; height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; margin-bottom: 0.4rem; }
+  .progress-bar-inner { height: 100%; background: var(--accent); transition: width 0.3s; border-radius: 3px; }
+  .progress-label { font-size: 0.8rem; color: var(--muted); }
+  .summary { display: flex; gap: 1.5rem; margin-bottom: 1.5rem; align-items: center; flex-wrap: wrap; }
+  .big-pct { font-size: 3rem; font-weight: 700; }
+  .overall-bar { width: 100%; height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; display: flex; margin-bottom: 1.5rem; }
+  .bar-seg { height: 100%; }
+  .server-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 0.75rem; overflow: hidden; }
+  .server-header { display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1rem; }
+  .server-name { font-weight: 600; font-size: 1rem; }
+  .server-url { font-size: 0.75rem; color: var(--muted); margin-left: 0.5rem; }
+  .server-score { display: flex; align-items: center; gap: 0.5rem; }
+  .score-pct { font-weight: 700; min-width: 3rem; text-align: right; }
+  .score-bar { width: 80px; height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; display: flex; }
+  .score-detail { font-size: 0.8rem; color: var(--muted); }
+  .server-body { border-top: 1px solid var(--border); }
+  .suite { border-bottom: 1px solid var(--border); }
+  .suite:last-child { border-bottom: none; }
+  .suite-header { display: flex; justify-content: space-between; align-items: center; padding: 0.5rem 1rem; cursor: pointer; user-select: none; }
+  .suite-header:hover { background: var(--surface2); }
+  .suite-title { display: flex; align-items: center; gap: 0.5rem; }
+  .suite-name { font-weight: 500; font-size: 0.9rem; }
+  .suite-desc { font-weight: 400; font-size: 0.8rem; color: var(--muted); margin-left: 0.5rem; }
+  .optional-badge { font-size: 0.6rem; color: var(--muted); background: rgba(255,255,255,0.05); padding: 1px 5px; border-radius: 3px; letter-spacing: 0.5px; }
+  .mandatory-badge { font-size: 0.6rem; color: var(--fail); background: rgba(239,68,68,0.1); padding: 1px 5px; border-radius: 3px; letter-spacing: 0.5px; }
+  .suite-stats { display: flex; align-items: center; gap: 0.5rem; font-size: 0.8rem; }
+  .stat-pass { color: var(--pass); }
+  .stat-fail { color: var(--fail); }
+  .stat-warn { color: var(--warn); }
+  .stat-skip { color: var(--skip); }
+  .stat-pct { color: var(--muted); min-width: 2rem; text-align: right; }
+  .mini-bar { width: 50px; height: 3px; background: var(--border); border-radius: 2px; overflow: hidden; display: flex; }
+  .mini-bar-seg { height: 100%; }
+  .chevron { color: var(--muted); font-size: 0.7rem; transition: transform 0.2s; display: inline-block; }
+  .chevron.open { transform: rotate(90deg); }
+  .suite-body { padding: 0 1rem 0.5rem 1rem; }
+  .case-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+  .case-table th { text-align: left; color: var(--muted); font-weight: 500; padding: 0.25rem 0; border-bottom: 1px solid var(--border); }
+  .case-table td { padding: 0.3rem 0; vertical-align: top; }
+  .col-status { width: 80px; }
+  .badge { display: inline-block; padding: 1px 7px; border-radius: 3px; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.5px; }
+  .badge.pass { background: rgba(34,197,94,0.15); color: var(--pass); }
+  .badge.fail { background: rgba(239,68,68,0.15); color: var(--fail); }
+  .badge.warn { background: rgba(245,158,11,0.15); color: var(--warn); }
+  .badge.auth { background: rgba(99,102,241,0.15); color: #818cf8; margin-left: 2px; }
+  .badge.skip { background: rgba(107,114,128,0.15); color: var(--skip); }
+  .case-message { font-size: 0.75rem; color: #fca5a5; margin-top: 2px; }
+  .case-detail { font-size: 0.7rem; color: var(--muted); margin-top: 1px; font-family: monospace; }
+  .quick-servers { margin-bottom: 1rem; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .quick-btn { padding: 0.3rem 0.7rem; font-size: 0.75rem; background: var(--surface2); color: var(--muted); border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
+  .quick-btn:hover { color: var(--text); border-color: var(--accent); }
+  .footer { text-align: center; color: var(--muted); font-size: 0.75rem; margin-top: 2rem; padding-bottom: 2rem; }
+  .footer a { color: var(--accent); text-decoration: none; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .cors-note { background: rgba(245,158,11,0.08); border: 1px solid rgba(245,158,11,0.25); border-radius: 6px; padding: 0.75rem 1rem; margin-bottom: 1rem; color: var(--muted); font-size: 0.85rem; }
+  .cors-note a { color: var(--accent); }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script type="module">
+import { BUD_TESTS } from "./__BUNDLE_FILE__";
+
+const { h, render } = preact;
+const { useState } = preactHooks;
+const html = htm.bind(h);
+
+const DEFAULT_SERVERS = [
+  { url: 'https://blossom.primal.net', name: 'Primal' },
+  { url: 'https://24242.io', name: '24242.io' },
+  { url: 'https://blossom.band', name: 'blossom.band' },
+  { url: 'https://blossom.yakihonne.com', name: 'YakiHonne' },
+  { url: 'https://nostr.download', name: 'nostr.download' },
+  { url: 'https://milo.nostria.app', name: 'Nostria' },
+  { url: 'https://nostrmedia.com', name: 'NostrMedia' },
+  { url: 'https://nostrcheck.me', name: 'nostrcheck.me' },
+  { url: 'https://blossom.data.haus', name: 'data.haus' },
+  { url: 'https://cdn.sovbit.host', name: 'Sovbit' },
+  { url: 'https://blossom.azzamo.media', name: 'Azzamo' },
+];
+
+function BarSegs({ total, pass, warn, fail, skip }) {
+  if (total === 0) return null;
+  const p = (pass/total*100).toFixed(1);
+  const w = (warn/total*100).toFixed(1);
+  const f = (fail/total*100).toFixed(1);
+  const s = (skip/total*100).toFixed(1);
+  return html`
+    <div class="bar-seg" style=${{ width: p+'%', background: 'var(--pass)' }}></div>
+    <div class="bar-seg" style=${{ width: w+'%', background: 'var(--warn)' }}></div>
+    <div class="bar-seg" style=${{ width: f+'%', background: 'var(--fail)' }}></div>
+    <div class="bar-seg" style=${{ width: s+'%', background: 'var(--skip)' }}></div>
+  `;
+}
+
+function StatusBadge({ status }) {
+  const label = status === 'pass' ? 'PASS' : status === 'fail' ? 'FAIL' : status === 'warn' ? 'WARN' : 'SKIP';
+  return html`<span class=${'badge ' + status}>${label}</span>`;
+}
+
+function CaseRow({ c }) {
+  return html`
+    <tr>
+      <td class="col-status">
+        <${StatusBadge} status=${c.status} />
+        ${c.authRequired && html` <span class="badge auth">AUTH</span>`}
+      </td>
+      <td>
+        ${c.name}
+        ${c.message && html`<div class="case-message">${c.message}</div>`}
+        ${c.detail && html`<div class="case-detail">${c.detail}</div>`}
+      </td>
+    </tr>
+  `;
+}
+
+function Suite({ bud }) {
+  const [open, setOpen] = useState(false);
+  const pass = bud.cases.filter(c => c.status === 'pass').length;
+  const fail = bud.cases.filter(c => c.status === 'fail').length;
+  const warn = bud.cases.filter(c => c.status === 'warn').length;
+  const skip = bud.cases.filter(c => c.status === 'skip').length;
+  const total = bud.cases.length;
+  const sPct = (total - skip) > 0 ? Math.round((pass / (total - skip)) * 100) : 0;
+
+  return html`
+    <div class="suite">
+      <div class="suite-header" onClick=${() => setOpen(!open)}>
+        <div class="suite-title">
+          <span class=${'chevron' + (open ? ' open' : '')}>\u25B6</span>
+          <span class="suite-name">${bud.budId}</span>
+          ${bud.description && html`<span class="suite-desc">${bud.description}</span>`}
+          <span class=${bud.mandatory ? 'mandatory-badge' : 'optional-badge'}>${bud.mandatory ? 'MANDATORY' : 'OPTIONAL'}</span>
+        </div>
+        <div class="suite-stats">
+          <span class="stat-pass">${pass}</span>
+          ${fail > 0 && html`<span class="stat-fail">${fail}</span>`}
+          ${warn > 0 && html`<span class="stat-warn">${warn}</span>`}
+          ${skip > 0 && html`<span class="stat-skip">${skip}</span>`}
+          <div class="mini-bar"><${BarSegs} total=${total} pass=${pass} warn=${warn} fail=${fail} skip=${skip} /></div>
+          <span class="stat-pct">${sPct}%</span>
+        </div>
+      </div>
+      ${open && html`
+        <div class="suite-body">
+          <table class="case-table">
+            <thead><tr><th></th><th>Test</th></tr></thead>
+            <tbody>
+              ${bud.cases.map(c => html`<${CaseRow} key=${c.name} c=${c} />`)}
+            </tbody>
+          </table>
+        </div>
+      `}
+    </div>
+  `;
+}
+
+function App() {
+  const [serverUrl, setServerUrl] = useState('');
+  const [running, setRunning] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [progressLabel, setProgressLabel] = useState('');
+  const [buds, setBuds] = useState(null);
+  const [duration, setDuration] = useState(0);
+
+  async function startTests() {
+    const url = serverUrl.trim().replace(/\/+$/, '');
+    if (!url) return;
+    setRunning(true);
+    setProgress(0);
+    setProgressLabel('Starting...');
+    setBuds(null);
+
+    const start = performance.now();
+    const results = [];
+
+    for (let i = 0; i < BUD_TESTS.length; i++) {
+      const test = BUD_TESTS[i];
+      setProgressLabel(`Running ${test.budId}: ${test.description}...`);
+      setProgress((i / BUD_TESTS.length) * 100);
+
+      try {
+        let cases = await test.run(url);
+        if (!test.mandatory) {
+          cases = cases.map(c => c.status === 'fail' ? { ...c, status: 'warn' } : c);
+        }
+        results.push({ budId: test.budId, mandatory: test.mandatory, description: test.description, cases });
+      } catch (err) {
+        results.push({ budId: test.budId, mandatory: test.mandatory, description: test.description, cases: [{ name: `${test.budId} runner error`, status: test.mandatory ? 'fail' : 'warn', message: err?.message ?? String(err) }] });
+      }
+
+      setBuds([...results]);
+      setDuration(performance.now() - start);
+    }
+
+    setProgress(100);
+    setProgressLabel('Complete');
+    setRunning(false);
+  }
+
+  // Summary stats
+  let totalTests = 0, totalPass = 0, totalFail = 0, totalWarn = 0, totalSkip = 0;
+  let pct = 0, barColor = 'var(--pass)';
+  if (buds) {
+    const allCases = buds.flatMap(b => b.cases);
+    totalTests = allCases.length;
+    totalPass = allCases.filter(c => c.status === 'pass').length;
+    totalFail = allCases.filter(c => c.status === 'fail').length;
+    totalWarn = allCases.filter(c => c.status === 'warn').length;
+    totalSkip = allCases.filter(c => c.status === 'skip').length;
+    pct = (totalTests - totalSkip) > 0 ? Math.round((totalPass / (totalTests - totalSkip)) * 100) : 0;
+    barColor = totalFail > 0 ? 'var(--fail)' : totalWarn > 0 ? 'var(--warn)' : 'var(--pass)';
+  }
+
+  return html`
+    <div class="container">
+      <h1><span>\u{1F338}</span> Blossom Compliance Tester</h1>
+      <p class="subtitle">Validate Blossom server implementations against <a href="https://github.com/hzrd149/blossom" target="_blank">BUD specifications</a> — runs entirely in your browser</p>
+<div class="cors-note">
+        ⚠️ <strong>CORS required:</strong> Tests run from your browser, so the target server must have proper CORS headers configured. Without correct CORS setup, some or all tests will fail due to browser security restrictions. For a CLI-based runner that bypasses CORS, see the <a href="https://github.com/v0l/blossom-compliance" target="_blank">blossom-compliance</a> repo.
+      </div>
+
+      <div class="quick-servers">
+        ${DEFAULT_SERVERS.map(s => html`
+          <button class="quick-btn" onClick=${() => setServerUrl(s.url)}>${s.name}</button>
+        `)}
+      </div>
+
+      <div class="input-row">
+        <input type="text" value=${serverUrl} onInput=${e => setServerUrl(e.target.value)} placeholder="https://your-blossom-server.com" spellcheck="false" />
+        <button class="btn-run" disabled=${running} onClick=${startTests}>${running ? 'Running...' : 'Run Tests'}</button>
+      </div>
+
+      ${(progress > 0 || buds) && html`
+        <div class="progress-section">
+          <div class="progress-bar-outer"><div class="progress-bar-inner" style=${{ width: progress + '%' }}></div></div>
+          <div class="progress-label">${progressLabel}</div>
+        </div>
+      `}
+
+      ${buds && html`
+        <div class="summary">
+          <div class="big-pct" style=${{ color: barColor }}>${pct}%</div>
+          <div>
+            <div>${totalTests} tests${!running ? ` in ${(duration / 1000).toFixed(1)}s` : ''}</div>
+            <div>
+              <span style=${{ color: 'var(--pass)' }}>${totalPass} passed</span> ·
+              <span style=${{ color: 'var(--fail)' }}>${totalFail} failed</span> ·
+              <span style=${{ color: 'var(--warn)' }}>${totalWarn} warnings</span> ·
+              <span style=${{ color: 'var(--skip)' }}>${totalSkip} skipped</span>
+            </div>
+          </div>
+        </div>
+        <div class="overall-bar"><${BarSegs} total=${totalTests} pass=${totalPass} warn=${totalWarn} fail=${totalFail} skip=${totalSkip} /></div>
+
+        <div class="server-card">
+          <div class="server-header">
+            <div><span class="server-name">${buds.length ? new URL(serverUrl).hostname : ''}</span><span class="server-url">${serverUrl}</span></div>
+            <div class="server-score">
+              <span class="score-pct" style=${{ color: barColor }}>${pct}%</span>
+              <div class="score-bar"><${BarSegs} total=${totalTests} pass=${totalPass} warn=${totalWarn} fail=${totalFail} skip=${totalSkip} /></div>
+              <span class="score-detail">${totalPass}/${totalTests}${totalSkip > 0 ? ` (${totalSkip} skipped)` : ''}</span>
+            </div>
+          </div>
+          <div class="server-body">
+            ${buds.map(bud => html`<${Suite} key=${bud.budId} bud=${bud} />`)}
+          </div>
+        </div>
+      `}
+
+      <div class="footer">
+        <a href="https://github.com/hzrd149/blossom" target="_blank">Blossom BUD Specs</a> ·
+        <a href="https://github.com/v0l/blossom-compliance" target="_blank">Compliance Suite</a>
+      </div>
+    </div>
+  `;
+}
+
+render(html`<${App} />`, document.getElementById('app'));
+</script>
+</body>
+</html>

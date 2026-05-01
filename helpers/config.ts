@@ -17,20 +17,3 @@ export const DEFAULT_SERVERS: ServerTarget[] = [
   { url: "https://cdn.sovbit.host", name: "Sovbit", software: "sovbit" },
   { url: "https://blossom.azzamo.media", name: "Azzamo", software: "azzamo" },
 ];
-
-export function getServerUrl(): string {
-  return (process.env.BLOSSOM_SERVER_URL ?? "").replace(/\/+$/, "");
-}
-
-export function getServerTargets(): ServerTarget[] {
-  const envUrl = getServerUrl();
-  if (envUrl) {
-    return [{ url: envUrl, name: new URL(envUrl).hostname, software: "custom" }];
-  }
-  return DEFAULT_SERVERS;
-}
-
-export function url(path: string, baseUrl?: string): string {
-  const base = (baseUrl ?? getServerUrl()).replace(/\/+$/, "");
-  return `${base}${path.startsWith("/") ? path : `/${path}`}`;
-}

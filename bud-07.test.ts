@@ -44,6 +44,8 @@ export const { run } = BudTest("BUD-07", false)
       sha256: blob.sha256,
     });
 
+    TRACK_UPLOAD(blob.sha256, keyPair);
+
     if (uploadRes.status === 402) {
       // Spec: "MUST include one or more X-{payment_method} header(s)"
       const hasCashu = uploadRes.headers.get("x-cashu") !== null;
@@ -58,7 +60,6 @@ export const { run } = BudTest("BUD-07", false)
     } else {
       // Server doesn't require payment — upload should succeed
       if (MUST(STATUS(uploadRes, [200, 201], "server does not require payment for upload"))) {
-        TRACK_UPLOAD(blob.sha256, keyPair);
         if (uploadRes.authRequired) AUTH_REQUIRED();
       }
     }
@@ -83,6 +84,8 @@ export const { run } = BudTest("BUD-07", false)
       sha256: blob.sha256,
     });
 
+    TRACK_UPLOAD(blob.sha256, keyPair);
+
     if (uploadRes.status === 402) {
       const cashu = uploadRes.headers.get("x-cashu");
       if (cashu !== null) {
@@ -92,7 +95,6 @@ export const { run } = BudTest("BUD-07", false)
       }
     } else {
       if (MUST(STATUS(uploadRes, [200, 201], "server does not require payment"))) {
-        TRACK_UPLOAD(blob.sha256, keyPair);
         if (uploadRes.authRequired) AUTH_REQUIRED();
       }
     }
@@ -117,6 +119,8 @@ export const { run } = BudTest("BUD-07", false)
       sha256: blob.sha256,
     });
 
+    TRACK_UPLOAD(blob.sha256, keyPair);
+
     if (uploadRes.status === 402) {
       const lightning = uploadRes.headers.get("x-lightning");
       if (lightning !== null) {
@@ -126,7 +130,6 @@ export const { run } = BudTest("BUD-07", false)
       }
     } else {
       if (MUST(STATUS(uploadRes, [200, 201], "server does not require payment"))) {
-        TRACK_UPLOAD(blob.sha256, keyPair);
         if (uploadRes.authRequired) AUTH_REQUIRED();
       }
     }
@@ -140,7 +143,7 @@ export const { run } = BudTest("BUD-07", false)
   }) => {
     const keyPair = generateKeyPair();
     const hash = "a".repeat(64);
-    const auth = buildAuthEvent(keyPair, { t: "upload", x: [hash] });
+    const auth = buildAuthEvent(keyPair, { t: "upload", x: [hash], server: baseUrl });
 
     const res = await HEAD("/upload", {
       baseUrl,

@@ -1,15 +1,17 @@
 {
   "name": "blossom-compliance",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "Compliance test suite for Blossom server implementations against the BUD specifications",
   "type": "module",
+  "browser": "./browser-entry.ts",
   "bin": {
     "blossom-compliance": "./cli.ts"
   },
   "files": [
     "cli.ts",
     "report.ts",
-    "browser.ts",
+    "browser-entry.ts",
+    "dist/",
     "bud-*.test.ts",
     "helpers/*.ts",
     "README.md"
@@ -17,7 +19,8 @@
   "scripts": {
     "test": "bun test",
     "report": "bun run report.ts",
-    "report:single": "BLOSSOM_SERVER_URL=$URL bun run report.ts"
+    "report:single": "BLOSSOM_SERVER_URL=$URL bun run report.ts",
+    "build:browser": "mkdir -p dist && bun build --target=browser --external='@napi-rs/canvas' --outfile=dist/compliance-bundle.js browser-entry.ts && HASH=$(sha256sum dist/compliance-bundle.js | cut -c1-8) && mv dist/compliance-bundle.js dist/compliance-bundle.$HASH.js && sed \"s/__BUNDLE_FILE__/compliance-bundle.$HASH.js/\" compliance.html > dist/index.html"
   },
   "keywords": [
     "blossom",

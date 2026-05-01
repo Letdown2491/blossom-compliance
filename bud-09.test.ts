@@ -42,7 +42,7 @@ export const { run } = BudTest("BUD-09", false)
       const keyPair = generateKeyPair();
       const fakeHash = "a".repeat(64);
       const reportEvent = buildReportEvent(keyPair, [fakeHash]);
-      const auth = buildAuthEvent(keyPair, { t: "report", x: [fakeHash] });
+      const auth = buildAuthEvent(keyPair, { t: "report", x: [fakeHash], server: baseUrl });
       const res = await apiRequest("PUT", "/report", {
         baseUrl,
         body: JSON.stringify(reportEvent),
@@ -74,13 +74,13 @@ export const { run } = BudTest("BUD-09", false)
       sha256: blob.sha256,
     });
 
-    if (!MUST(STATUS(uploadRes, [200, 201], "upload succeeds for report test"))) return;
     TRACK_UPLOAD(blob.sha256, keyPair);
+    if (!MUST(STATUS(uploadRes, [200, 201], "upload succeeds for report test"))) return;
     if (uploadRes.authRequired) AUTH_REQUIRED();
 
     // Report the blob
     const reportEvent = buildReportEvent(keyPair, [blob.sha256]);
-    const auth = buildAuthEvent(keyPair, { t: "report", x: [blob.sha256] });
+    const auth = buildAuthEvent(keyPair, { t: "report", x: [blob.sha256], server: baseUrl });
     const reportRes = await apiRequest("PUT", "/report", {
       baseUrl,
       body: JSON.stringify(reportEvent),
@@ -109,21 +109,21 @@ export const { run } = BudTest("BUD-09", false)
       baseUrl, body: blob1.data, headers: { "Content-Type": "image/png" },
       keyPair, t: "upload", x: [blob1.sha256], sha256: blob1.sha256,
     });
-    if (!MUST(STATUS(upload1, [200, 201], "upload blob 1 succeeds"))) return;
     TRACK_UPLOAD(blob1.sha256, keyPair);
+    if (!MUST(STATUS(upload1, [200, 201], "upload blob 1 succeeds"))) return;
     if (upload1.authRequired) AUTH_REQUIRED();
 
     const upload2 = await PUT_WITH_AUTH("/upload", {
       baseUrl, body: blob2.data, headers: { "Content-Type": "image/png" },
       keyPair, t: "upload", x: [blob2.sha256], sha256: blob2.sha256,
     });
-    if (!MUST(STATUS(upload2, [200, 201], "upload blob 2 succeeds"))) return;
     TRACK_UPLOAD(blob2.sha256, keyPair);
+    if (!MUST(STATUS(upload2, [200, 201], "upload blob 2 succeeds"))) return;
     if (upload2.authRequired) AUTH_REQUIRED();
 
     // Report both blobs in a single event
     const reportEvent = buildReportEvent(keyPair, [blob1.sha256, blob2.sha256]);
-    const auth = buildAuthEvent(keyPair, { t: "report", x: [blob1.sha256, blob2.sha256] });
+    const auth = buildAuthEvent(keyPair, { t: "report", x: [blob1.sha256, blob2.sha256], server: baseUrl });
     const reportRes = await apiRequest("PUT", "/report", {
       baseUrl,
       body: JSON.stringify(reportEvent),
@@ -150,8 +150,8 @@ export const { run } = BudTest("BUD-09", false)
       baseUrl, body: blob.data, headers: { "Content-Type": "image/png" },
       keyPair, t: "upload", x: [blob.sha256], sha256: blob.sha256,
     });
-    if (!MUST(STATUS(uploadRes, [200, 201], "upload succeeds"))) return;
     TRACK_UPLOAD(blob.sha256, keyPair);
+    if (!MUST(STATUS(uploadRes, [200, 201], "upload succeeds"))) return;
     if (uploadRes.authRequired) AUTH_REQUIRED();
 
     // Build report with e and p tags
@@ -167,7 +167,7 @@ export const { run } = BudTest("BUD-09", false)
       content: "Report with event and pubkey tags",
     };
     const reportEvent = finalizeEvent(template, keyPair.sk);
-    const auth = buildAuthEvent(keyPair, { t: "report", x: [blob.sha256] });
+    const auth = buildAuthEvent(keyPair, { t: "report", x: [blob.sha256], server: baseUrl });
     const reportRes = await apiRequest("PUT", "/report", {
       baseUrl,
       body: JSON.stringify(reportEvent),
@@ -187,7 +187,7 @@ export const { run } = BudTest("BUD-09", false)
     const keyPair = generateKeyPair();
     const fakeHash = "b".repeat(64);
     const reportEvent = buildReportEvent(keyPair, [fakeHash]);
-    const auth = buildAuthEvent(keyPair, { t: "report", x: [fakeHash] });
+    const auth = buildAuthEvent(keyPair, { t: "report", x: [fakeHash], server: baseUrl });
     const reportRes = await apiRequest("PUT", "/report", {
       baseUrl,
       body: JSON.stringify(reportEvent),

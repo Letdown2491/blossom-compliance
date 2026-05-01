@@ -11,6 +11,18 @@ export interface ApiResponse {
   body: string;
   bodyBytes: Uint8Array | null;
   json: () => unknown;
+  fetchError?: string;
+}
+
+function fetchErrorResponse(err: unknown): ApiResponse {
+  return {
+    status: 0,
+    headers: new Headers(),
+    body: "",
+    bodyBytes: null,
+    fetchError: err instanceof Error ? err.message : String(err),
+    json: () => null,
+  };
 }
 
 export async function apiRequest(
@@ -40,11 +52,15 @@ export async function apiRequest(
   const maxRetries = 3;
   const baseDelay = 1000;
 
-  for (let attempt = 0; ; attempt++) {
-    res = await fetch(url, { method, headers, body });
-    if (res.status !== 502 || attempt >= maxRetries) break;
-    const delay = baseDelay * Math.pow(2, attempt);
-    await new Promise((r) => setTimeout(r, delay));
+  try {
+    for (let attempt = 0; ; attempt++) {
+      res = await fetch(url, { method, headers, body });
+      if (res.status !== 502 || attempt >= maxRetries) break;
+      const delay = baseDelay * Math.pow(2, attempt);
+      await new Promise((r) => setTimeout(r, delay));
+    }
+  } catch (err) {
+    return fetchErrorResponse(err);
   }
 
   const contentType = res.headers.get("content-type") ?? "";
@@ -104,7 +120,8 @@ export async function apiRequestWithAuthRetry(
   if (res.status !== 401) {
     return { res, authRequired: false };
   }
-  const auth = buildAuthEvent(opts.keyPair, { t: opts.t, x: opts.x });
+  const server = opts.baseUrl?.replace(/\/+$/, "") ?? "";
+  const auth = buildAuthEvent(opts.keyPair, { t: opts.t, x: opts.x, server });
   const retryHeaders: Record<string, string> = { ...headers, Authorization: authHeader(auth) };
   const retryRes = await apiRequest(method, path, { ...opts, headers: retryHeaders });
   return { res: retryRes, authRequired: true };

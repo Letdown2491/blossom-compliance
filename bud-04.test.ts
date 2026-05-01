@@ -31,7 +31,7 @@ export const { run } = BudTest("BUD-04", false)
     name: "PUT /mirror endpoint exists",
     check: async (baseUrl) => {
       const keyPair = generateKeyPair();
-      const auth = buildAuthEvent(keyPair, { t: "upload", x: ["a".repeat(64)] });
+      const auth = buildAuthEvent(keyPair, { t: "upload", x: ["a".repeat(64)], server: baseUrl });
       const res = await apiRequest("PUT", "/mirror", {
         baseUrl,
         body: JSON.stringify({ url: "https://example.com/test" }),
@@ -66,8 +66,8 @@ export const { run } = BudTest("BUD-04", false)
       sha256: blob.sha256,
     });
 
+    TRACK_UPLOAD(blob.sha256, keyPair);
     if (MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload blob for mirror tests"))) {
-      TRACK_UPLOAD(blob.sha256, keyPair);
       if (uploadRes.authRequired) AUTH_REQUIRED();
 
       const descCheck = DESCRIPTOR(uploadRes, "returns Blob Descriptor");
@@ -107,8 +107,8 @@ export const { run } = BudTest("BUD-04", false)
       sha256: blob.sha256,
     });
 
-    if (!MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload blob for mirror test"))) return;
     TRACK_UPLOAD(blob.sha256, keyPair);
+    if (!MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload blob for mirror test"))) return;
     if (uploadRes.authRequired) AUTH_REQUIRED();
 
     const descCheck = DESCRIPTOR(uploadRes);
@@ -116,7 +116,7 @@ export const { run } = BudTest("BUD-04", false)
     const uploadedUrl = descCheck.descriptor.url;
 
     // Mirror the blob
-    const auth = buildAuthEvent(keyPair, { t: "upload", x: [blob.sha256] });
+    const auth = buildAuthEvent(keyPair, { t: "upload", x: [blob.sha256], server: baseUrl });
     const mirrorRes = await PUT("/mirror", {
       baseUrl,
       body: JSON.stringify({ url: uploadedUrl }),
@@ -159,8 +159,8 @@ export const { run } = BudTest("BUD-04", false)
       sha256: blob.sha256,
     });
 
-    if (!MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload for descriptor test"))) return;
     TRACK_UPLOAD(blob.sha256, keyPair);
+    if (!MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload for descriptor test"))) return;
     if (uploadRes.authRequired) AUTH_REQUIRED();
 
     const descCheck = DESCRIPTOR(uploadRes);
@@ -168,7 +168,7 @@ export const { run } = BudTest("BUD-04", false)
     const uploadedUrl = descCheck.descriptor.url;
 
     // Mirror
-    const auth = buildAuthEvent(keyPair, { t: "upload", x: [blob.sha256] });
+    const auth = buildAuthEvent(keyPair, { t: "upload", x: [blob.sha256], server: baseUrl });
     const mirrorRes = await PUT("/mirror", {
       baseUrl,
       body: JSON.stringify({ url: uploadedUrl }),
@@ -215,15 +215,15 @@ export const { run } = BudTest("BUD-04", false)
       sha256: blob.sha256,
     });
 
-    if (!MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload for 201 test"))) return;
     TRACK_UPLOAD(blob.sha256, keyPair);
+    if (!MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload for 201 test"))) return;
     if (uploadRes.authRequired) AUTH_REQUIRED();
 
     const descCheck = DESCRIPTOR(uploadRes);
     if (!descCheck.descriptor) return;
 
     // Mirror (should be 201 for new, or 200 if already exists)
-    const auth = buildAuthEvent(keyPair, { t: "upload", x: [blob.sha256] });
+    const auth = buildAuthEvent(keyPair, { t: "upload", x: [blob.sha256], server: baseUrl });
     const mirrorRes = await PUT("/mirror", {
       baseUrl,
       body: JSON.stringify({ url: descCheck.descriptor.url }),
@@ -262,14 +262,14 @@ export const { run } = BudTest("BUD-04", false)
       sha256: blob.sha256,
     });
 
-    if (!MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload for duplicate test"))) return;
     TRACK_UPLOAD(blob.sha256, keyPair);
+    if (!MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload for duplicate test"))) return;
     if (uploadRes.authRequired) AUTH_REQUIRED();
 
     const descCheck = DESCRIPTOR(uploadRes);
     if (!descCheck.descriptor) return;
 
-    const auth = buildAuthEvent(keyPair, { t: "upload", x: [blob.sha256] });
+    const auth = buildAuthEvent(keyPair, { t: "upload", x: [blob.sha256], server: baseUrl });
 
     // First mirror
     await PUT("/mirror", {
@@ -299,7 +299,7 @@ export const { run } = BudTest("BUD-04", false)
     STATUS,
   }) => {
     const keyPair = generateKeyPair();
-    const auth = buildAuthEvent(keyPair, { t: "upload", x: ["a".repeat(64)] });
+    const auth = buildAuthEvent(keyPair, { t: "upload", x: ["a".repeat(64)], server: baseUrl });
 
     const res = await PUT("/mirror", {
       baseUrl,
@@ -319,7 +319,7 @@ export const { run } = BudTest("BUD-04", false)
     STATUS,
   }) => {
     const keyPair = generateKeyPair();
-    const auth = buildAuthEvent(keyPair, { t: "upload", x: ["a".repeat(64)] });
+    const auth = buildAuthEvent(keyPair, { t: "upload", x: ["a".repeat(64)], server: baseUrl });
 
     const res = await PUT("/mirror", {
       baseUrl,
@@ -340,7 +340,7 @@ export const { run } = BudTest("BUD-04", false)
   }) => {
     const keyPair = generateKeyPair();
     const fakeHash = "c".repeat(64);
-    const auth = buildAuthEvent(keyPair, { t: "upload", x: [fakeHash] });
+    const auth = buildAuthEvent(keyPair, { t: "upload", x: [fakeHash], server: baseUrl });
 
     const res = await PUT("/mirror", {
       baseUrl,
@@ -378,8 +378,8 @@ export const { run } = BudTest("BUD-04", false)
       sha256: blob.sha256,
     });
 
-    if (!MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload for hash mismatch test"))) return;
     TRACK_UPLOAD(blob.sha256, keyPair);
+    if (!MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload for hash mismatch test"))) return;
     if (uploadRes.authRequired) AUTH_REQUIRED();
 
     const descCheck = DESCRIPTOR(uploadRes);
@@ -387,7 +387,7 @@ export const { run } = BudTest("BUD-04", false)
 
     // Try to mirror with wrong hash in auth
     const wrongHash = "0".repeat(64);
-    const auth = buildAuthEvent(keyPair, { t: "upload", x: [wrongHash] });
+    const auth = buildAuthEvent(keyPair, { t: "upload", x: [wrongHash], server: baseUrl });
 
     const mirrorRes = await PUT("/mirror", {
       baseUrl,

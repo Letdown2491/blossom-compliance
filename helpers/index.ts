@@ -1,4 +1,4 @@
-export { setServerUrl, getServerUrl, getServerTargets, DEFAULT_SERVERS, url } from "./config.ts";
+export { DEFAULT_SERVERS } from "./config.ts";
 export type { ServerTarget } from "./config.ts";
 export { sha256Hex, randomBytes, randomBlob } from "./crypto.ts";
 export { apiRequest } from "./http.ts";

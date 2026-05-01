@@ -7,6 +7,8 @@ import {
   MUST_NOT,
   SHOULD,
   MAY,
+  IS_BROWSER,
+  SKIP,
   GET,
   HEAD,
   PUT,
@@ -58,7 +60,7 @@ export const { run } = BudTest("BUD-01", true)
     MAY(HEADER(optRes, "access-control-max-age", HEADER_DEFINED), {
       featureDetected: optRes.headers.get("access-control-max-age") !== null,
     });
-  })
+  }, { browserSkip: "CORS headers are not readable cross-origin in browsers" })
 
   // ── Error responses ───────────────────────────────────────────────
   // Spec: "Error responses (>=400) MAY include X-Reason header"
@@ -101,15 +103,15 @@ export const { run } = BudTest("BUD-01", true)
       sha256: blob.sha256,
     });
 
+    TRACK_UPLOAD(blob.sha256, keyPair);
     const uploaded = MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload blob for BUD-01 tests"));
     if (uploaded) {
-      TRACK_UPLOAD(blob.sha256, keyPair);
       if (uploadRes.authRequired) AUTH_REQUIRED();
     }
     if (!uploaded) return;
 
     const getOpts = uploadRes.authRequired
-      ? { baseUrl, headers: { Authorization: authHeader(buildAuthEvent(keyPair, { t: "get", x: [blob.sha256] })) } }
+      ? { baseUrl, headers: { Authorization: authHeader(buildAuthEvent(keyPair, { t: "get", x: [blob.sha256], server: baseUrl })) } }
       : { baseUrl };
 
     // MUST return 200
@@ -133,9 +135,13 @@ export const { run } = BudTest("BUD-01", true)
     MUST(STATUS(await GET(`/${blob.sha256}.png`, getOpts), 200, "GET /<sha256>.png accepts optional file extension"));
 
     // CORS on blob response
-    const corsRes = await GET(`/${blob.sha256}`, getOpts);
-    if (MUST(STATUS(corsRes, 200, "CORS header present on GET response"))) {
-      MUST(HEADER(corsRes, "access-control-allow-origin", "*"));
+    if (IS_BROWSER) {
+      SKIP("CORS header present on GET response", "Skipped in browser: CORS headers not readable cross-origin");
+    } else {
+      const corsRes = await GET(`/${blob.sha256}`, getOpts);
+      if (MUST(STATUS(corsRes, 200, "CORS header present on GET response"))) {
+        MUST(HEADER(corsRes, "access-control-allow-origin", "*"));
+      }
     }
 
     // Redirect: if 3xx, MUST contain same sha256
@@ -168,12 +174,12 @@ export const { run } = BudTest("BUD-01", true)
       x: [blob.sha256],
       sha256: blob.sha256,
     });
-    if (!MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload blob for HEAD tests"))) return;
     TRACK_UPLOAD(blob.sha256, keyPair);
+    if (!MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload blob for HEAD tests"))) return;
     if (uploadRes.authRequired) AUTH_REQUIRED();
 
     const getOpts = uploadRes.authRequired
-      ? { baseUrl, headers: { Authorization: authHeader(buildAuthEvent(keyPair, { t: "get", x: [blob.sha256] })) } }
+      ? { baseUrl, headers: { Authorization: authHeader(buildAuthEvent(keyPair, { t: "get", x: [blob.sha256], server: baseUrl })) } }
       : { baseUrl };
 
     // MUST return 200
@@ -219,12 +225,12 @@ export const { run } = BudTest("BUD-01", true)
       x: [blob.sha256],
       sha256: blob.sha256,
     });
-    if (!MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload blob for range tests"))) return;
     TRACK_UPLOAD(blob.sha256, keyPair);
+    if (!MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload blob for range tests"))) return;
     if (uploadRes.authRequired) AUTH_REQUIRED();
 
     const getOpts = uploadRes.authRequired
-      ? { baseUrl, headers: { Authorization: authHeader(buildAuthEvent(keyPair, { t: "get", x: [blob.sha256] })) } }
+      ? { baseUrl, headers: { Authorization: authHeader(buildAuthEvent(keyPair, { t: "get", x: [blob.sha256], server: baseUrl })) } }
       : { baseUrl };
 
     // HEAD signals accept-ranges: bytes
@@ -264,12 +270,12 @@ export const { run } = BudTest("BUD-01", true)
       x: [blob.sha256],
       sha256: blob.sha256,
     });
-    if (!MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload blob for Sunset test"))) return;
     TRACK_UPLOAD(blob.sha256, keyPair);
+    if (!MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload blob for Sunset test"))) return;
     if (uploadRes.authRequired) AUTH_REQUIRED();
 
     const getOpts = uploadRes.authRequired
-      ? { baseUrl, headers: { Authorization: authHeader(buildAuthEvent(keyPair, { t: "get", x: [blob.sha256] })) } }
+      ? { baseUrl, headers: { Authorization: authHeader(buildAuthEvent(keyPair, { t: "get", x: [blob.sha256], server: baseUrl })) } }
       : { baseUrl };
 
     const res = await GET(`/${blob.sha256}`, getOpts);
@@ -300,12 +306,12 @@ export const { run } = BudTest("BUD-01", true)
       x: [hash],
       sha256: hash,
     });
-    if (!MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "Content-Type defaults to application/octet-stream — upload succeeds"))) return;
     TRACK_UPLOAD(hash, keyPair);
+    if (!MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "Content-Type defaults to application/octet-stream — upload succeeds"))) return;
     if (uploadRes.authRequired) AUTH_REQUIRED();
 
     const getOpts = uploadRes.authRequired
-      ? { baseUrl, headers: { Authorization: authHeader(buildAuthEvent(keyPair, { t: "get", x: [hash] })) } }
+      ? { baseUrl, headers: { Authorization: authHeader(buildAuthEvent(keyPair, { t: "get", x: [hash], server: baseUrl })) } }
       : { baseUrl };
 
     const getRes = await GET(`/${hash}`, getOpts);
@@ -328,8 +334,8 @@ export const { run } = BudTest("BUD-01", true)
       x: [blob.sha256],
       sha256: blob.sha256,
     });
+    TRACK_UPLOAD(blob.sha256, keyPair);
     if (MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload endpoint is accessible at /upload"))) {
-      TRACK_UPLOAD(blob.sha256, keyPair);
       if (uploadRes.authRequired) AUTH_REQUIRED();
     }
   })

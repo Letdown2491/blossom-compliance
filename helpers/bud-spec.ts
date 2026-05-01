@@ -25,16 +25,24 @@ import type { AssertResult } from "./assert.ts";
 export type { AssertResult };
 
 // ============================================================================
+// Environment Detection
+// ============================================================================
+
+export const IS_BROWSER = typeof window !== "undefined" && typeof document !== "undefined";
+
+// ============================================================================
 // Core Result Tracking
 // ============================================================================
 
 const results: AssertResult[] = [];
 let currentSection = "";
+let currentBaseUrl = "";
 let isMandatoryBud = true;
 
 export function resetResults() {
   results.length = 0;
   currentSection = "";
+  currentBaseUrl = "";
 }
 
 export function getResults(): AssertResult[] {
@@ -50,6 +58,7 @@ function record(
     detail?: string;
     authRequired?: boolean;
     skip?: boolean;
+    fetchSkipped?: boolean;
   }
 ): boolean {
   const status = opts?.skip
@@ -70,6 +79,8 @@ function record(
     authRequired: opts?.authRequired,
   });
 
+  // Fetch errors: record as skip but return false so callers abort the section
+  if (opts?.skip) return !opts?.fetchSkipped;
   return passed;
 }
 
@@ -81,8 +92,10 @@ function record(
  * MUST - The requirement is mandatory.
  * - For mandatory BUDs: failure is a FAIL (blocking)
  * - For optional BUDs: failure is a WARN (non-blocking)
+ * - Fetch errors are always SKIP
  */
 export function MUST(check: CheckResult, opts?: { detail?: string }): boolean {
+  if (check.fetchSkipped) return record(check.name, false, { skip: true, message: check.message, detail: check.detail, fetchSkipped: true });
   return record(check.name, check.passed, {
     warn: !isMandatoryBud && !check.passed,
     message: check.message,
@@ -96,6 +109,7 @@ export function MUST(check: CheckResult, opts?: { detail?: string }): boolean {
  * Same severity rules as MUST.
  */
 export function MUST_NOT(check: CheckResult, opts?: { detail?: string }): boolean {
+  if (check.fetchSkipped) return record(check.name, false, { skip: true, message: check.message, detail: check.detail, fetchSkipped: true });
   return record(check.name, !check.passed, {
     warn: !isMandatoryBud && check.passed,
     message: check.message ?? `Expected condition to be false`,
@@ -109,6 +123,7 @@ export function MUST_NOT(check: CheckResult, opts?: { detail?: string }): boolea
  * Failure is always a WARN (advisory per RFC 2119).
  */
 export function SHOULD(check: CheckResult, opts?: { detail?: string }): boolean {
+  if (check.fetchSkipped) return record(check.name, false, { skip: true, message: check.message, detail: check.detail, fetchSkipped: true });
   return record(check.name, check.passed, {
     warn: true,
     message: check.message,
@@ -122,6 +137,7 @@ export function SHOULD(check: CheckResult, opts?: { detail?: string }): boolean 
  * Same severity as SHOULD.
  */
 export function SHOULD_NOT(check: CheckResult, opts?: { detail?: string }): boolean {
+  if (check.fetchSkipped) return record(check.name, false, { skip: true, message: check.message, detail: check.detail, fetchSkipped: true });
   return record(check.name, !check.passed, {
     warn: true,
     message: check.message ?? `Expected condition to be false`,
@@ -167,11 +183,21 @@ export interface CheckResult {
   message?: string;
   detail?: string;
   authRequired?: boolean;
+  fetchSkipped?: boolean;
 }
 
 // ============================================================================
 // HTTP Response Checks
 // ============================================================================
+
+const FETCH_SKIP_MSG = "Request failed (network/CORS error) — skipped";
+
+function fetchErrorCheck(res: ApiResponse, label: string): CheckResult | null {
+  if (res.fetchError) {
+    return { name: label, passed: false, message: FETCH_SKIP_MSG, detail: res.fetchError, fetchSkipped: true };
+  }
+  return null;
+}
 
 /**
  * STATUS - Check that response status matches expected code(s).
@@ -182,11 +208,14 @@ export function STATUS(
   name?: string
 ): CheckResult {
   const codes = Array.isArray(expected) ? expected : [expected];
-  const passed = codes.includes(res.status);
   const expectedStr = codes.length === 1 ? `${codes[0]}` : `one of [${codes.join(", ")}]`;
+  const label = name ?? `response status is ${expectedStr}`;
+  const fe = fetchErrorCheck(res, label);
+  if (fe) return fe;
+  const passed = codes.includes(res.status);
 
   return {
-    name: name ?? `response status is ${expectedStr}`,
+    name: label,
     passed,
     message: passed ? undefined : `Expected status ${expectedStr}, got ${res.status}`,
     detail: resDetail(res),
@@ -197,9 +226,12 @@ export function STATUS(
  * STATUS_SUCCESS - Check for 2xx status code.
  */
 export function STATUS_SUCCESS(res: ApiResponse, name?: string): CheckResult {
+  const label = name ?? "response status is 2xx";
+  const fe = fetchErrorCheck(res, label);
+  if (fe) return fe;
   const passed = res.status >= 200 && res.status < 300;
   return {
-    name: name ?? "response status is 2xx",
+    name: label,
     passed,
     message: passed ? undefined : `Expected 2xx status, got ${res.status}`,
     detail: resDetail(res),
@@ -210,9 +242,12 @@ export function STATUS_SUCCESS(res: ApiResponse, name?: string): CheckResult {
  * STATUS_ERROR - Check for 4xx/5xx status code.
  */
 export function STATUS_ERROR(res: ApiResponse, name?: string): CheckResult {
+  const label = name ?? "response status is 4xx/5xx";
+  const fe = fetchErrorCheck(res, label);
+  if (fe) return fe;
   const passed = res.status >= 400;
   return {
-    name: name ?? "response status is 4xx/5xx",
+    name: label,
     passed,
     message: passed ? undefined : `Expected error status (>=400), got ${res.status}`,
     detail: resDetail(res),
@@ -630,16 +665,18 @@ export function AUTH_REQUIRED(required: boolean = true): void {
 
 /**
  * TRACK_UPLOAD - Track an upload for cleanup.
+ * Always call this right after an upload, even if the upload failed —
+ * the cleanup will just get a 404 which is harmless.
  */
 export function TRACK_UPLOAD(sha256: string, keyPair: KeyPair): void {
-  trackUpload(sha256, keyPair);
+  trackUpload(sha256, keyPair, currentBaseUrl);
 }
 
 /**
  * CLEANUP - Clean up all tracked uploads.
  */
-export async function CLEANUP(): Promise<void> {
-  await cleanupAll();
+export async function CLEANUP(baseUrl?: string): Promise<void> {
+  await cleanupAll(baseUrl);
 }
 
 // ============================================================================
@@ -706,8 +743,8 @@ export interface BudTestBuilder {
   mandatory: boolean;
   /** Gate: if the check returns false, the entire BUD is skipped */
   implemented(check: ImplementedCheck): BudTestBuilder;
-  section(name: string, fn: SectionFn): BudTestBuilder;
-  build(): { budId: string; mandatory: boolean; run: (baseUrl: string) => Promise<AssertResult[]> };
+  section(name: string, fn: SectionFn, opts?: { browserSkip?: string }): BudTestBuilder;
+  build(): { budId: string; mandatory: boolean; description?: string; run: (baseUrl: string) => Promise<AssertResult[]> };
 }
 
 /**
@@ -731,7 +768,7 @@ export interface BudTestBuilder {
  * a wall of individual warnings.
  */
 export function BudTest(id: string, mandatory: boolean): BudTestBuilder {
-  const sections: { name: string; fn: SectionFn }[] = [];
+  const sections: { name: string; fn: SectionFn; browserSkip?: string }[] = [];
   let implementedCheck: ImplementedCheck | undefined;
 
   const builder: BudTestBuilder = {
@@ -741,8 +778,8 @@ export function BudTest(id: string, mandatory: boolean): BudTestBuilder {
       implementedCheck = check;
       return builder;
     },
-    section(name: string, fn: SectionFn): BudTestBuilder {
-      sections.push({ name, fn });
+    section(name: string, fn: SectionFn, opts?: { browserSkip?: string }): BudTestBuilder {
+      sections.push({ name, fn, browserSkip: opts?.browserSkip });
       return builder;
     },
     build() {
@@ -752,6 +789,7 @@ export function BudTest(id: string, mandatory: boolean): BudTestBuilder {
         async run(baseUrl: string): Promise<AssertResult[]> {
           resetResults();
           isMandatoryBud = mandatory;
+          currentBaseUrl = baseUrl;
 
           // Optional BUD: short-circuit if the implemented gate fails
           if (!mandatory && implementedCheck) {
@@ -818,7 +856,14 @@ export function BudTest(id: string, mandatory: boolean): BudTestBuilder {
             CLEANUP,
           };
 
-          for (const { name, fn } of sections) {
+          for (const { name, fn, browserSkip } of sections) {
+            // Skip sections that are known to fail in browsers
+            if (browserSkip && typeof window !== "undefined") {
+              currentSection = name;
+              record(name, false, { skip: true, message: `Skipped in browser: ${browserSkip}` });
+              currentSection = "";
+              continue;
+            }
             currentSection = name;
             try {
               await fn(ctx);
@@ -832,6 +877,11 @@ export function BudTest(id: string, mandatory: boolean): BudTestBuilder {
           }
 
           currentSection = "";
+
+          // Auto-cleanup all tracked uploads
+          try { await cleanupAll(baseUrl); } catch {}
+
+          currentBaseUrl = "";
           return getResults();
         },
       };

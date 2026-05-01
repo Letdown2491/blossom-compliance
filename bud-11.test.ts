@@ -80,7 +80,7 @@ export const { run } = BudTest("BUD-11", false)
     const blob = await generateTestImage(baseUrl);
 
     // Use t="delete" for an upload endpoint — must be rejected
-    const wrongAuth = buildAuthEvent(keyPair, { t: "delete", x: [blob.sha256] });
+    const wrongAuth = buildAuthEvent(keyPair, { t: "delete", x: [blob.sha256], server: baseUrl });
     const res = await apiRequest("PUT", "/upload", {
       baseUrl,
       body: blob.data,
@@ -99,15 +99,15 @@ export const { run } = BudTest("BUD-11", false)
     const keyPair = generateKeyPair();
     const blob = await generateTestImage(baseUrl);
 
-    const auth = buildAuthEvent(keyPair, { t: "upload", x: [blob.sha256] });
+    const auth = buildAuthEvent(keyPair, { t: "upload", x: [blob.sha256], server: baseUrl });
     const res = await apiRequest("PUT", "/upload", {
       baseUrl,
       body: blob.data,
       headers: { Authorization: authHeaderStandardBase64(auth), "Content-Type": "image/png", "X-SHA-256": blob.sha256 },
     });
 
+    TRACK_UPLOAD(blob.sha256, keyPair);
     if (SHOULD(STATUS(res, [200, 201], "standard base64 auth token accepted"))) {
-      TRACK_UPLOAD(blob.sha256, keyPair);
       AUTH_REQUIRED();
     }
   })
@@ -126,8 +126,8 @@ export const { run } = BudTest("BUD-11", false)
       baseUrl, body: blob.data, headers: { "Content-Type": "image/png" },
       keyPair, t: "upload", x: [blob.sha256], sha256: blob.sha256,
     });
-    if (!MUST(STATUS(uploadRes, [200, 201], "upload succeeds"))) return;
     TRACK_UPLOAD(blob.sha256, keyPair);
+    if (!MUST(STATUS(uploadRes, [200, 201], "upload succeeds"))) return;
     if (uploadRes.authRequired) AUTH_REQUIRED();
 
     // DELETE without auth → 401
@@ -136,7 +136,7 @@ export const { run } = BudTest("BUD-11", false)
 
     // DELETE with wrong x tag → 401/403
     const wrongHash = "e".repeat(64);
-    const wrongXAuth = buildAuthEvent(keyPair, { t: "delete", x: [wrongHash] });
+    const wrongXAuth = buildAuthEvent(keyPair, { t: "delete", x: [wrongHash], server: baseUrl });
     const wrongXRes = await apiRequest("DELETE", `/${blob.sha256}`, {
       baseUrl,
       headers: { Authorization: authHeader(wrongXAuth) },
@@ -156,7 +156,7 @@ export const { run } = BudTest("BUD-11", false)
     MUST(STATUS(noAuthRes, 401, "GET /list without auth returns 401"));
 
     // With t=list auth → 200
-    const listAuth = buildAuthEvent(keyPair, { t: "list" });
+    const listAuth = buildAuthEvent(keyPair, { t: "list", server: baseUrl });
     const authRes = await apiRequest("GET", `/list/${keyPair.pk}`, {
       baseUrl,
       headers: { Authorization: authHeader(listAuth) },
@@ -177,8 +177,8 @@ export const { run } = BudTest("BUD-11", false)
       baseUrl, body: blob.data, headers: { "Content-Type": "image/png" },
       keyPair, t: "upload", x: [blob.sha256], sha256: blob.sha256,
     });
+    TRACK_UPLOAD(blob.sha256, keyPair);
     if (MUST(STATUS(uploadRes, [200, 201], "PUT /upload with t=upload succeeds"))) {
-      TRACK_UPLOAD(blob.sha256, keyPair);
       if (uploadRes.authRequired) AUTH_REQUIRED();
       MUST(DESCRIPTOR(uploadRes, "returns Blob Descriptor"));
     }
@@ -197,15 +197,15 @@ export const { run } = BudTest("BUD-11", false)
       baseUrl, body: blob.data, headers: { "Content-Type": "image/png" },
       keyPair, t: "upload", x: [blob.sha256], sha256: blob.sha256,
     });
-    if (!MUST(STATUS(uploadRes, [200, 201], "upload succeeds"))) return;
     TRACK_UPLOAD(blob.sha256, keyPair);
+    if (!MUST(STATUS(uploadRes, [200, 201], "upload succeeds"))) return;
     if (uploadRes.authRequired) AUTH_REQUIRED();
 
     const descCheck = DESCRIPTOR(uploadRes);
     if (!descCheck.descriptor) return;
 
     // Mirror with t=upload auth
-    const mirrorAuth = buildAuthEvent(keyPair, { t: "upload", x: [blob.sha256] });
+    const mirrorAuth = buildAuthEvent(keyPair, { t: "upload", x: [blob.sha256], server: baseUrl });
     const mirrorRes = await apiRequest("PUT", "/mirror", {
       baseUrl,
       body: JSON.stringify({ url: descCheck.descriptor.url }),
@@ -226,8 +226,8 @@ export const { run } = BudTest("BUD-11", false)
       baseUrl, body: blob.data, headers: { "Content-Type": "image/png" },
       keyPair, t: "media", x: [blob.sha256], sha256: blob.sha256,
     });
+    TRACK_UPLOAD(blob.sha256, keyPair);
     if (MUST(STATUS(uploadRes, [200, 201], "PUT /media with t=media succeeds"))) {
-      TRACK_UPLOAD(blob.sha256, keyPair);
       if (uploadRes.authRequired) AUTH_REQUIRED();
     }
   })
@@ -245,12 +245,12 @@ export const { run } = BudTest("BUD-11", false)
       baseUrl, body: blob.data, headers: { "Content-Type": "image/png" },
       keyPair, t: "upload", x: [blob.sha256], sha256: blob.sha256,
     });
-    if (!MUST(STATUS(uploadRes, [200, 201], "upload succeeds"))) return;
     TRACK_UPLOAD(blob.sha256, keyPair);
+    if (!MUST(STATUS(uploadRes, [200, 201], "upload succeeds"))) return;
     if (uploadRes.authRequired) AUTH_REQUIRED();
 
     // DELETE with correct auth
-    const deleteAuth = buildAuthEvent(keyPair, { t: "delete", x: [blob.sha256] });
+    const deleteAuth = buildAuthEvent(keyPair, { t: "delete", x: [blob.sha256], server: baseUrl });
     const deleteRes = await apiRequest("DELETE", `/${blob.sha256}`, {
       baseUrl,
       headers: { Authorization: authHeader(deleteAuth) },

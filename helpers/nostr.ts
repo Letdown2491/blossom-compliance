@@ -1,7 +1,6 @@
 import { generateSecretKey, getPublicKey, finalizeEvent, NostrEvent, EventTemplate } from "nostr-tools";
 import { bytesToHex } from "nostr-tools/utils";
 import { base64, base64url } from "@scure/base";
-import { getServerUrl } from "./config.ts";
 
 export interface KeyPair {
   sk: Uint8Array;
@@ -21,13 +20,13 @@ export function buildAuthEvent(
   opts: {
     t: "get" | "upload" | "list" | "delete" | "media" | "report";
     x?: string[];
-    server?: string;
+    server: string;
     expiration?: number;
     content?: string;
   },
 ): NostrEvent {
   const now = Math.floor(Date.now() / 1000);
-  const server = opts.server ?? getServerUrl().replace(/\/+$/, "");
+  const server = opts.server.replace(/\/+$/, "");
   const template: EventTemplate = {
     kind: 24242,
     created_at: now,

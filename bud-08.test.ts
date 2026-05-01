@@ -27,7 +27,7 @@ export const { run } = BudTest("BUD-08", false)
     name: "PUT /upload endpoint exists",
     check: async (baseUrl) => {
       const keyPair = generateKeyPair();
-      const auth = buildAuthEvent(keyPair, { t: "upload", x: ["a".repeat(64)] });
+      const auth = buildAuthEvent(keyPair, { t: "upload", x: ["a".repeat(64)], server: baseUrl });
       const res = await apiRequest("PUT", "/upload", {
         baseUrl,
         body: "",
@@ -57,8 +57,8 @@ export const { run } = BudTest("BUD-08", false)
       sha256: blob.sha256,
     });
 
-    if (!MUST(STATUS(uploadRes, [200, 201], "upload succeeds"))) return;
     TRACK_UPLOAD(blob.sha256, keyPair);
+    if (!MUST(STATUS(uploadRes, [200, 201], "upload succeeds"))) return;
     if (uploadRes.authRequired) AUTH_REQUIRED();
 
     const descCheck = DESCRIPTOR(uploadRes, "response is a valid Blob Descriptor");
@@ -103,8 +103,8 @@ export const { run } = BudTest("BUD-08", false)
       sha256: blob.sha256,
     });
 
-    if (!MUST(STATUS(uploadRes, [200, 201], "upload succeeds"))) return;
     TRACK_UPLOAD(blob.sha256, keyPair);
+    if (!MUST(STATUS(uploadRes, [200, 201], "upload succeeds"))) return;
     if (uploadRes.authRequired) AUTH_REQUIRED();
 
     const descCheck = DESCRIPTOR(uploadRes, "response is a valid Blob Descriptor");
@@ -150,15 +150,15 @@ export const { run } = BudTest("BUD-08", false)
       sha256: blob.sha256,
     });
 
-    if (!MUST(STATUS(uploadRes, [200, 201], "upload succeeds"))) return;
     TRACK_UPLOAD(blob.sha256, keyPair);
+    if (!MUST(STATUS(uploadRes, [200, 201], "upload succeeds"))) return;
     if (uploadRes.authRequired) AUTH_REQUIRED();
 
     const uploadDesc = DESCRIPTOR(uploadRes);
     if (!uploadDesc.descriptor) return;
 
     // Mirror the blob
-    const mirrorAuth = buildAuthEvent(keyPair, { t: "upload", x: [blob.sha256] });
+    const mirrorAuth = buildAuthEvent(keyPair, { t: "upload", x: [blob.sha256], server: baseUrl });
     const mirrorRes = await PUT("/mirror", {
       baseUrl,
       body: JSON.stringify({ url: uploadDesc.descriptor.url }),

@@ -26,7 +26,7 @@ export const { run } = BudTest("BUD-06", false)
     check: async (baseUrl) => {
       const keyPair = generateKeyPair();
       const hash = "a".repeat(64);
-      const auth = buildAuthEvent(keyPair, { t: "upload", x: [hash] });
+      const auth = buildAuthEvent(keyPair, { t: "upload", x: [hash], server: baseUrl });
       const res = await HEAD("/upload", {
         baseUrl,
         headers: { Authorization: authHeader(auth), "X-SHA-256": hash, "X-Content-Type": "image/png", "X-Content-Length": "100" },
@@ -44,7 +44,7 @@ export const { run } = BudTest("BUD-06", false)
   }) => {
     const keyPair = generateKeyPair();
     const hash = "a".repeat(64);
-    const auth = buildAuthEvent(keyPair, { t: "upload", x: [hash] });
+    const auth = buildAuthEvent(keyPair, { t: "upload", x: [hash], server: baseUrl });
 
     const res = await HEAD("/upload", {
       baseUrl,
@@ -67,7 +67,7 @@ export const { run } = BudTest("BUD-06", false)
     // Missing X-Content-Length → 411
     {
       const hash = "d".repeat(64);
-      const auth = buildAuthEvent(keyPair, { t: "upload", x: [hash] });
+      const auth = buildAuthEvent(keyPair, { t: "upload", x: [hash], server: baseUrl });
       const res = await HEAD("/upload", {
         baseUrl,
         headers: { Authorization: authHeader(auth), "X-SHA-256": hash, "X-Content-Type": "image/png" },
@@ -77,7 +77,7 @@ export const { run } = BudTest("BUD-06", false)
 
     // Missing X-SHA-256 → 400
     {
-      const auth = buildAuthEvent(keyPair, { t: "upload", x: ["b".repeat(64)] });
+      const auth = buildAuthEvent(keyPair, { t: "upload", x: ["b".repeat(64)], server: baseUrl });
       const res = await HEAD("/upload", {
         baseUrl,
         headers: { Authorization: authHeader(auth), "X-Content-Type": "image/png", "X-Content-Length": "100" },
@@ -87,7 +87,7 @@ export const { run } = BudTest("BUD-06", false)
 
     // Malformed X-SHA-256 → 400
     {
-      const auth = buildAuthEvent(keyPair, { t: "upload", x: ["not-a-hash"] });
+      const auth = buildAuthEvent(keyPair, { t: "upload", x: ["not-a-hash"], server: baseUrl });
       const res = await HEAD("/upload", {
         baseUrl,
         headers: { Authorization: authHeader(auth), "X-SHA-256": "not-a-hash", "X-Content-Type": "image/png", "X-Content-Length": "100" },
@@ -98,7 +98,7 @@ export const { run } = BudTest("BUD-06", false)
     // Too large → 413
     {
       const hash = "f".repeat(64);
-      const auth = buildAuthEvent(keyPair, { t: "upload", x: [hash] });
+      const auth = buildAuthEvent(keyPair, { t: "upload", x: [hash], server: baseUrl });
       const res = await HEAD("/upload", {
         baseUrl,
         headers: { Authorization: authHeader(auth), "X-SHA-256": hash, "X-Content-Type": "image/png", "X-Content-Length": "999999999999999" },
@@ -109,7 +109,7 @@ export const { run } = BudTest("BUD-06", false)
     // X-Reason header on error is human-readable
     {
       const hash = "3".repeat(64);
-      const auth = buildAuthEvent(keyPair, { t: "upload", x: [hash] });
+      const auth = buildAuthEvent(keyPair, { t: "upload", x: [hash], server: baseUrl });
       const res = await HEAD("/upload", {
         baseUrl,
         headers: { Authorization: authHeader(auth), "X-SHA-256": hash, "X-Content-Type": "image/png", "X-Content-Length": "999999999999" },
@@ -132,7 +132,7 @@ export const { run } = BudTest("BUD-06", false)
     const keyPair = generateKeyPair();
     const blob = await generateTestImage(baseUrl);
 
-    const auth = buildAuthEvent(keyPair, { t: "upload", x: [blob.sha256] });
+    const auth = buildAuthEvent(keyPair, { t: "upload", x: [blob.sha256], server: baseUrl });
     const headRes = await HEAD("/upload", {
       baseUrl,
       headers: { Authorization: authHeader(auth), "X-SHA-256": blob.sha256, "X-Content-Type": "image/png", "X-Content-Length": String(blob.size) },
@@ -150,8 +150,8 @@ export const { run } = BudTest("BUD-06", false)
       sha256: blob.sha256,
     });
 
+    TRACK_UPLOAD(blob.sha256, keyPair);
     if (MUST(STATUS(uploadRes, [200, 201], "PUT /upload after HEAD succeeds"))) {
-      TRACK_UPLOAD(blob.sha256, keyPair);
       if (uploadRes.authRequired) AUTH_REQUIRED();
     }
   })

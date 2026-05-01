@@ -84,8 +84,8 @@ export const { run } = BudTest("BUD-02", false)
       sha256: blob.sha256,
     });
 
-    if (!MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload succeeds for descriptor test"))) return;
     TRACK_UPLOAD(blob.sha256, keyPair);
+    if (!MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload succeeds for descriptor test"))) return;
     if (uploadRes.authRequired) AUTH_REQUIRED();
 
     // MUST return valid Blob Descriptor
@@ -147,8 +147,8 @@ export const { run } = BudTest("BUD-02", false)
       sha256: blob.sha256,
     });
 
+    TRACK_UPLOAD(blob.sha256, keyPair);
     if (MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "binary data upload succeeds"))) {
-      TRACK_UPLOAD(blob.sha256, keyPair);
       if (uploadRes.authRequired) AUTH_REQUIRED();
       MUST(DESCRIPTOR(uploadRes, "upload returns valid Blob Descriptor"));
     }
@@ -180,12 +180,12 @@ export const { run } = BudTest("BUD-02", false)
       sha256: blob.sha256,
     });
 
-    if (!MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload succeeds for integrity test"))) return;
     TRACK_UPLOAD(blob.sha256, keyPair);
+    if (!MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload succeeds for integrity test"))) return;
     if (uploadRes.authRequired) AUTH_REQUIRED();
 
     const getOpts = uploadRes.authRequired
-      ? { baseUrl, headers: { Authorization: authHeader(buildAuthEvent(keyPair, { t: "get", x: [blob.sha256] })) } }
+      ? { baseUrl, headers: { Authorization: authHeader(buildAuthEvent(keyPair, { t: "get", x: [blob.sha256], server: baseUrl })) } }
       : { baseUrl };
 
     const getRes = await GET(`/${blob.sha256}`, getOpts);
@@ -222,8 +222,8 @@ export const { run } = BudTest("BUD-02", false)
 
     // Note: We can't guarantee it's 201 (might be 200 if already exists from another test)
     // But it should be 200 or 201
+    TRACK_UPLOAD(blob.sha256, keyPair);
     if (MUST(STATUS(uploadRes, [200, 201], "new blob returns 200 or 201"))) {
-      TRACK_UPLOAD(blob.sha256, keyPair);
       if (uploadRes.authRequired) AUTH_REQUIRED();
       MUST(DESCRIPTOR(uploadRes, "response includes Blob Descriptor"));
     }
@@ -255,12 +255,12 @@ export const { run } = BudTest("BUD-02", false)
       sha256: blob.sha256,
     });
 
-    if (!MUST(STATUS(firstRes, [...UPLOAD_SUCCESS], "first upload succeeds"))) return;
     TRACK_UPLOAD(blob.sha256, keyPair);
+    if (!MUST(STATUS(firstRes, [...UPLOAD_SUCCESS], "first upload succeeds"))) return;
     if (firstRes.authRequired) AUTH_REQUIRED();
 
     // Second upload of same blob
-    const auth = buildAuthEvent(keyPair, { t: "upload", x: [blob.sha256] });
+    const auth = buildAuthEvent(keyPair, { t: "upload", x: [blob.sha256], server: baseUrl });
     const secondRes = await PUT("/upload", {
       baseUrl,
       body: blob.data,
@@ -303,8 +303,8 @@ export const { run } = BudTest("BUD-02", false)
       sha256: blob.sha256,
     });
 
+    TRACK_UPLOAD(blob.sha256, keyPair);
     if (SHOULD(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload with Content-Type/Content-Length succeeds"))) {
-      TRACK_UPLOAD(blob.sha256, keyPair);
       if (uploadRes.authRequired) AUTH_REQUIRED();
       SHOULD(DESCRIPTOR(uploadRes, "returns valid Blob Descriptor"));
     }
@@ -339,8 +339,8 @@ export const { run } = BudTest("BUD-02", false)
       sha256: blob.sha256,
     });
 
+    TRACK_UPLOAD(blob.sha256, keyPair);
     if (MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload with X-SHA-256 succeeds"))) {
-      TRACK_UPLOAD(blob.sha256, keyPair);
       if (uploadRes.authRequired) AUTH_REQUIRED();
       SHOULD(DESCRIPTOR(uploadRes, "returns valid Blob Descriptor"));
     }
@@ -358,7 +358,7 @@ export const { run } = BudTest("BUD-02", false)
     const blob = await generateTestImage(baseUrl);
     const wrongHash = "0".repeat(64);
 
-    const auth = buildAuthEvent(keyPair, { t: "upload", x: [wrongHash] });
+    const auth = buildAuthEvent(keyPair, { t: "upload", x: [wrongHash], server: baseUrl });
     const res = await PUT("/upload", {
       baseUrl,
       body: blob.data,
@@ -398,8 +398,8 @@ export const { run } = BudTest("BUD-02", false)
       sha256: blob.sha256,
     });
 
+    TRACK_UPLOAD(blob.sha256, keyPair);
     if (MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload without prior HEAD succeeds"))) {
-      TRACK_UPLOAD(blob.sha256, keyPair);
       if (uploadRes.authRequired) AUTH_REQUIRED();
       MUST(DESCRIPTOR(uploadRes, "returns valid Blob Descriptor"));
     }
@@ -435,8 +435,8 @@ export const { run } = BudTest("BUD-02", false)
       sha256: hash,
     });
 
-    if (!MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload with application/octet-stream succeeds"))) return;
     TRACK_UPLOAD(hash, keyPair);
+    if (!MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload with application/octet-stream succeeds"))) return;
     if (uploadRes.authRequired) AUTH_REQUIRED();
 
     const descCheck = DESCRIPTOR(uploadRes, "returns Blob Descriptor");
@@ -446,7 +446,7 @@ export const { run } = BudTest("BUD-02", false)
 
     // Verify GET returns correct Content-Type
     const getOpts = uploadRes.authRequired
-      ? { baseUrl, headers: { Authorization: authHeader(buildAuthEvent(keyPair, { t: "get", x: [hash] })) } }
+      ? { baseUrl, headers: { Authorization: authHeader(buildAuthEvent(keyPair, { t: "get", x: [hash], server: baseUrl })) } }
       : { baseUrl };
 
     const getRes = await GET(`/${hash}`, getOpts);
@@ -480,8 +480,8 @@ export const { run } = BudTest("BUD-02", false)
       sha256: blob.sha256,
     });
 
-    if (!MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload for optional fields test"))) return;
     TRACK_UPLOAD(blob.sha256, keyPair);
+    if (!MUST(STATUS(uploadRes, [...UPLOAD_SUCCESS], "upload for optional fields test"))) return;
     if (uploadRes.authRequired) AUTH_REQUIRED();
 
     const descCheck = DESCRIPTOR(uploadRes, "returns Blob Descriptor");
@@ -514,7 +514,7 @@ export const { run } = BudTest("BUD-02", false)
     const blob = await generateTestImage(baseUrl);
     const wrongHash = "0".repeat(64);
 
-    const auth = buildAuthEvent(keyPair, { t: "upload", x: [wrongHash] });
+    const auth = buildAuthEvent(keyPair, { t: "upload", x: [wrongHash], server: baseUrl });
     const res = await PUT("/upload", {
       baseUrl,
       body: blob.data,
