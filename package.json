@@ -1,0 +1,41 @@
+{
+  "name": "blossom-compliance",
+  "version": "1.0.2",
+  "description": "Compliance test suite for Blossom server implementations against the BUD specifications",
+  "type": "module",
+  "bin": {
+    "blossom-compliance": "./cli.ts"
+  },
+  "files": [
+    "cli.ts",
+    "report.ts",
+    "browser.ts",
+    "bud-*.test.ts",
+    "helpers/*.ts",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "bun test",
+    "report": "bun run report.ts",
+    "report:single": "BLOSSOM_SERVER_URL=$URL bun run report.ts"
+  },
+  "keywords": [
+    "blossom",
+    "nostr",
+    "compliance",
+    "testing",
+    "bud",
+    "blob-storage"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/v0l/blossom-compliance.git"
+  },
+  "homepage": "https://github.com/v0l/blossom-compliance",
+  "dependencies": {
+    "@napi-rs/canvas": "^0.1.100",
+    "@scure/base": "^2.2.0",
+    "nostr-tools": "^2.10.4"
+  }
+}
