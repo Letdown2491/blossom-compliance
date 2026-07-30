@@ -3,6 +3,7 @@ import {
   MUST,
   SHOULD,
   MAY,
+  SKIP,
   PUT,
   PUT_WITH_AUTH,
   STATUS,
@@ -13,6 +14,7 @@ import {
   GREATER_THAN,
   TRACK_UPLOAD,
   AUTH_REQUIRED,
+  NOT_IMPLEMENTED_STATUS,
 } from "./helpers/bud-spec.ts";
 import { generateKeyPair, buildAuthEvent, authHeader } from "./helpers/nostr.ts";
 import { generateTestImage } from "./helpers/test-blob.ts";
@@ -33,7 +35,7 @@ export const { run } = BudTest("BUD-08", false)
         body: "",
         headers: { Authorization: authHeader(auth), "Content-Type": "application/octet-stream" },
       });
-      return res.status !== 404 && res.status !== 501;
+      return !NOT_IMPLEMENTED_STATUS.includes(res.status);
     },
   })
 
@@ -70,15 +72,16 @@ export const { run } = BudTest("BUD-08", false)
     });
 
     if (descCheck.descriptor.nip94) {
-      MUST(IS_ARRAY(descCheck.descriptor.nip94, "nip94 is a JSON array"));
+      // 08.md: "The `nip94` field **should** contain a JSON array with KV pairs" — SHOULD.
+      SHOULD(IS_ARRAY(descCheck.descriptor.nip94, "nip94 is a JSON array"));
 
-      // Each entry must be an array with length >= 2
+      // Each entry should be an array with length >= 2
       for (let i = 0; i < descCheck.descriptor.nip94.length; i++) {
         const tag = descCheck.descriptor.nip94[i];
-        MUST(IS_ARRAY(tag, `nip94 entry ${i} is an array`));
+        SHOULD(IS_ARRAY(tag, `nip94 entry ${i} is an array`));
         if (Array.isArray(tag)) {
-          MUST(GREATER_THAN(tag.length, 1, `nip94 entry ${i} has length >= 2`));
-          MUST(EQUALS(typeof tag[0], "string", `nip94 entry ${i} key is a string`));
+          SHOULD(GREATER_THAN(tag.length, 1, `nip94 entry ${i} has length >= 2`));
+          SHOULD(EQUALS(typeof tag[0], "string", `nip94 entry ${i} key is a string`));
         }
       }
     }
@@ -115,7 +118,9 @@ export const { run } = BudTest("BUD-08", false)
     // url tag
     const urlTag = descCheck.descriptor.nip94.find((t) => Array.isArray(t) && t[0] === "url" && t.length >= 2);
     if (urlTag) {
-      MUST(EQUALS(urlTag[1], descCheck.descriptor.url, "nip94 url tag matches descriptor url"));
+      // Not a spec requirement — a server may legitimately return a nip94 url with a
+      // file extension, or a different valid mirror URL. Informational only.
+      SHOULD(EQUALS(urlTag[1], descCheck.descriptor.url, "nip94 url tag matches descriptor url"));
     }
 
     // x tag
@@ -127,14 +132,14 @@ export const { run } = BudTest("BUD-08", false)
     // m tag (MIME type)
     const mTag = descCheck.descriptor.nip94.find((t) => Array.isArray(t) && t[0] === "m" && t.length >= 2);
     if (mTag) {
-      MUST(EQUALS(mTag[1], descCheck.descriptor.type, "nip94 m tag matches descriptor type"));
+      SHOULD(EQUALS(mTag[1], descCheck.descriptor.type, "nip94 m tag matches descriptor type"));
     }
   })
 
   // ── Mirror returns nip94 ───────────────────────────────────────────────
   // Spec: "Servers MAY return an additional nip94 field from the /mirror endpoints"
   .section("Mirror returns nip94", async ({
-    baseUrl, MUST, SHOULD, MAY, PUT_WITH_AUTH, PUT, STATUS,
+    baseUrl, MUST, SHOULD, MAY, SKIP, PUT_WITH_AUTH, PUT, STATUS,
     DESCRIPTOR, IS_ARRAY, DEFINED, TRACK_UPLOAD, AUTH_REQUIRED,
   }) => {
     const keyPair = generateKeyPair();
@@ -165,6 +170,11 @@ export const { run } = BudTest("BUD-08", false)
       headers: { Authorization: authHeader(mirrorAuth), "Content-Type": "application/json" },
     });
 
+    // /mirror is optional (BUD-04); BUD-08 only says servers MAY return nip94 from it.
+    if (NOT_IMPLEMENTED_STATUS.includes(mirrorRes.status)) {
+      SKIP("mirror succeeds", "Server does not implement PUT /mirror (BUD-04)");
+      return;
+    }
     if (!MUST(STATUS(mirrorRes, [200, 201], "mirror succeeds"))) return;
 
     const mirrorDesc = DESCRIPTOR(mirrorRes, "mirror response is a valid Blob Descriptor");

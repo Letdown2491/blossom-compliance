@@ -10,10 +10,12 @@ import {
   DESCRIPTOR_HASH,
   DEFINED,
   EQUALS,
+  ONE_OF,
   GREATER_THAN,
   TRACK_UPLOAD,
   AUTH_REQUIRED,
   UPLOAD_SUCCESS,
+  NOT_IMPLEMENTED_STATUS,
 } from "./helpers/bud-spec.ts";
 import { generateKeyPair, buildAuthEvent, authHeader } from "./helpers/nostr.ts";
 import { generateTestImage } from "./helpers/test-blob.ts";
@@ -39,7 +41,7 @@ export const { run } = BudTest("BUD-04", false)
       });
       // If we get 400/401/402/403/502, the endpoint exists
       // If we get 404/501, it's not implemented
-      return res.status !== 404 && res.status !== 501;
+      return !NOT_IMPLEMENTED_STATUS.includes(res.status);
     },
   })
 
@@ -123,7 +125,9 @@ export const { run } = BudTest("BUD-04", false)
       headers: { Authorization: authHeader(auth), "Content-Type": "application/json" },
     });
 
-    if (MUST(STATUS(mirrorRes, [...UPLOAD_SUCCESS], "mirror accepts URL in request body"))) {
+    // 04.md permits only 200/201 for /mirror — 202 is not in the spec's status table
+    // (UPLOAD_SUCCESS includes 202 and applies to PUT /upload, not /mirror).
+    if (MUST(STATUS(mirrorRes, [200, 201], "mirror accepts URL in request body"))) {
       SHOULD(DESCRIPTOR(mirrorRes, "mirror returns Blob Descriptor"));
     }
   })
@@ -175,7 +179,7 @@ export const { run } = BudTest("BUD-04", false)
       headers: { Authorization: authHeader(auth), "Content-Type": "application/json" },
     });
 
-    if (!MUST(STATUS(mirrorRes, [...UPLOAD_SUCCESS], "mirror succeeds"))) return;
+    if (!MUST(STATUS(mirrorRes, [200, 201], "mirror succeeds"))) return;
 
     const mirrorDescCheck = DESCRIPTOR(mirrorRes, "mirror returns valid Blob Descriptor");
     if (!MUST(mirrorDescCheck)) return;
@@ -307,14 +311,15 @@ export const { run } = BudTest("BUD-04", false)
       headers: { Authorization: authHeader(auth), "Content-Type": "application/json" },
     });
 
-    MUST(STATUS(res, 400, "malformed request body returns 400 Bad Request"));
+    // 04.md:35 "Servers SHOULD use the following status codes" — SHOULD, not MUST.
+    SHOULD(STATUS(res, 400, "malformed request body returns 400 Bad Request"));
   })
 
   // ── Missing url returns 400 ────────────────────────────────────────────
   // Spec: "400 Bad Request - The request body is malformed or the url is invalid"
   .section("Missing url returns 400", async ({
     baseUrl,
-    MUST,
+    SHOULD,
     PUT,
     STATUS,
   }) => {
@@ -327,16 +332,16 @@ export const { run } = BudTest("BUD-04", false)
       headers: { Authorization: authHeader(auth), "Content-Type": "application/json" },
     });
 
-    MUST(STATUS(res, 400, "missing url in body returns 400 Bad Request"));
+    SHOULD(STATUS(res, 400, "missing url in body returns 400 Bad Request"));
   })
 
   // ── Unreachable URL returns 502 ────────────────────────────────────────
   // Spec: "502 Bad Gateway - The server could not fetch the blob from the origin URL"
   .section("Unreachable URL returns 502", async ({
     baseUrl,
-    MUST,
+    SHOULD,
     PUT,
-    STATUS,
+    ONE_OF,
   }) => {
     const keyPair = generateKeyPair();
     const fakeHash = "c".repeat(64);
@@ -348,7 +353,9 @@ export const { run } = BudTest("BUD-04", false)
       headers: { Authorization: authHeader(auth), "Content-Type": "application/json" },
     });
 
-    MUST(STATUS(res, 502, "unreachable URL returns 502 Bad Gateway"));
+    // A server that rejects the URL at validation time with 400 ("the url is invalid")
+    // is equally spec-compliant, and the whole table is SHOULD-level.
+    SHOULD(ONE_OF(res.status, [502, 400], "unreachable URL returns 502 Bad Gateway (or 400 if rejected at validation)"));
   })
 
   // ── Hash mismatch returns 409 Conflict ─────────────────────────────────
@@ -357,6 +364,8 @@ export const { run } = BudTest("BUD-04", false)
   .section("Hash mismatch returns 409", async ({
     baseUrl,
     MUST,
+    SHOULD,
+    ONE_OF,
     PUT_WITH_AUTH,
     PUT,
     STATUS,
@@ -395,8 +404,10 @@ export const { run } = BudTest("BUD-04", false)
       headers: { Authorization: authHeader(auth), "Content-Type": "application/json" },
     });
 
-    // Accept 409 (hash mismatch) or 401 (auth validation before hash check)
-    MUST(STATUS(mirrorRes, [401, 409], "hash mismatch returns 409 Conflict or 401 Unauthorized"));
+    // 409 is in the SHOULD table, and hash-vs-x-tag verification only applies when the
+    // server requires authorization at all ("Servers MAY require authorization when
+    // mirroring"). A server that mirrors without auth checks is compliant.
+    SHOULD(ONE_OF(mirrorRes.status, [401, 403, 409], "hash mismatch returns 409 Conflict or 401/403"));
   })
 
   .build();

@@ -1,6 +1,6 @@
 {
   "name": "blossom-compliance",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Compliance test suite for Blossom server implementations against the BUD specifications",
   "type": "module",
   "browser": "./browser-entry.ts",
@@ -13,7 +13,8 @@
     "browser-entry.ts",
     "bud-*.test.ts",
     "helpers/*.ts",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "test": "bun test",

@@ -15,6 +15,7 @@ import {
   GREATER_THAN_OR_EQUAL,
   CONTAINS,
   MATCHES,
+  ONE_OF,
   HASH_MATCHES,
   DESCRIPTOR,
   DESCRIPTOR_FIELDS,
@@ -22,6 +23,7 @@ import {
   TRACK_UPLOAD,
   AUTH_REQUIRED,
   UPLOAD_SUCCESS,
+  NOT_IMPLEMENTED_STATUS,
 } from "./helpers/bud-spec.ts";
 import { generateKeyPair, buildAuthEvent, authHeader } from "./helpers/nostr.ts";
 import { generateTestImage } from "./helpers/test-blob.ts";
@@ -48,7 +50,7 @@ export const { run } = BudTest("BUD-02", false)
       // If we get 401/402/403, the endpoint exists but needs auth
       // If we get 200/201, it works
       // If we get 404/501, it's not implemented
-      return res.status !== 404 && res.status !== 501;
+      return !NOT_IMPLEMENTED_STATUS.includes(res.status);
     },
   })
 
@@ -100,9 +102,9 @@ export const { run } = BudTest("BUD-02", false)
     MUST(DEFINED(desc.url, "descriptor has url field"));
     if (desc.url) {
       // Spec: "Servers MUST include a file extension in the URL"
-      SHOULD(MATCHES(desc.url, /\.[a-zA-Z0-9]+$/, "descriptor URL includes file extension"));
+      MUST(MATCHES(desc.url, /\.[a-zA-Z0-9]+$/, "descriptor URL includes file extension"));
       // Spec: "A publicly accessible URL to the GET /<sha256> endpoint"
-      SHOULD(CONTAINS(desc.url, blob.sha256, "descriptor URL contains sha256 hash"));
+      MUST(CONTAINS(desc.url, blob.sha256, "descriptor URL contains sha256 hash"));
     }
 
     // sha256 field - MUST match uploaded blob
@@ -110,7 +112,8 @@ export const { run } = BudTest("BUD-02", false)
 
     // size field - MUST be positive
     MUST(GREATER_THAN(desc.size, 0, "descriptor size is greater than 0"));
-    SHOULD(EQUALS(desc.size, blob.size, "descriptor size matches uploaded blob size"));
+    // Spec defines `size` as "the size of the blob in bytes" — a mismatch is a hard error.
+    MUST(EQUALS(desc.size, blob.size, "descriptor size matches uploaded blob size"));
 
     // type field - MIME type
     MUST(DEFINED(desc.type, "descriptor has type field"));
@@ -220,10 +223,11 @@ export const { run } = BudTest("BUD-02", false)
       sha256: blob.sha256,
     });
 
-    // Note: We can't guarantee it's 201 (might be 200 if already exists from another test)
-    // But it should be 200 or 201
+    // generateTestImage() embeds a fresh random UID + timestamp, so this blob is
+    // guaranteed NOT to already exist — the spec MUST ("If the blob was newly stored,
+    // the endpoint MUST respond with 201 Created") is genuinely testable here.
     TRACK_UPLOAD(blob.sha256, keyPair);
-    if (MUST(STATUS(uploadRes, [200, 201], "new blob returns 200 or 201"))) {
+    if (MUST(STATUS(uploadRes, 201, "newly stored blob returns 201 Created"))) {
       if (uploadRes.authRequired) AUTH_REQUIRED();
       MUST(DESCRIPTOR(uploadRes, "response includes Blob Descriptor"));
     }
@@ -351,8 +355,11 @@ export const { run } = BudTest("BUD-02", false)
   .section("X-SHA-256 mismatch returns 409", async ({
     baseUrl,
     MUST,
+    SHOULD,
+    ONE_OF,
     PUT,
     STATUS,
+    TRACK_UPLOAD,
   }) => {
     const keyPair = generateKeyPair();
     const blob = await generateTestImage(baseUrl);
@@ -369,7 +376,11 @@ export const { run } = BudTest("BUD-02", false)
       },
     });
 
-    MUST(STATUS(res, 409, "X-SHA-256 mismatch returns 409 Conflict"));
+    // Spec: "A server MAY use this value to enforce rejection policies", and the 409
+    // mapping sits in a SHOULD table — a server that ignores X-SHA-256 and stores the
+    // blob under its real hash is compliant. Track it so the blob does not leak.
+    SHOULD(ONE_OF(res.status, [409, 400, 401, 403], "X-SHA-256 mismatch returns 409 Conflict"));
+    if (res.status >= 200 && res.status < 300) TRACK_UPLOAD(blob.sha256, keyPair);
   })
 
   // ── Upload without prior HEAD ─────────────────────────────────────────
@@ -509,6 +520,7 @@ export const { run } = BudTest("BUD-02", false)
     PUT,
     STATUS,
     GREATER_THAN,
+    TRACK_UPLOAD,
   }) => {
     const keyPair = generateKeyPair();
     const blob = await generateTestImage(baseUrl);
@@ -524,6 +536,9 @@ export const { run } = BudTest("BUD-02", false)
         "X-SHA-256": wrongHash,
       },
     });
+
+    // If the server accepted the upload anyway, track the blob so it is cleaned up.
+    if (res.status >= 200 && res.status < 300) TRACK_UPLOAD(blob.sha256, keyPair);
 
     // If X-Reason is present, it should be non-empty
     const xReason = res.headers.get("x-reason");

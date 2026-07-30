@@ -3,6 +3,8 @@ import {
   MUST,
   SHOULD,
   MAY,
+  SKIP,
+  ONE_OF,
   PUT,
   PUT_WITH_AUTH,
   HEAD,
@@ -15,6 +17,7 @@ import {
   EQUALS,
   TRACK_UPLOAD,
   AUTH_REQUIRED,
+  NOT_IMPLEMENTED_STATUS,
 } from "./helpers/bud-spec.ts";
 import { generateKeyPair, buildAuthEvent, authHeader } from "./helpers/nostr.ts";
 import { generateTestImage } from "./helpers/test-blob.ts";
@@ -36,7 +39,7 @@ export const { run } = BudTest("BUD-05", false)
         body: blob.data,
         headers: { Authorization: authHeader(auth), "Content-Type": "image/png", "Content-Length": String(blob.size) },
       });
-      return res.status !== 404 && res.status !== 501;
+      return !NOT_IMPLEMENTED_STATUS.includes(res.status);
     },
   })
 
@@ -76,7 +79,7 @@ export const { run } = BudTest("BUD-05", false)
   // Spec: "Clients MAY provide an X-SHA-256 header"
   // Spec: "409 Conflict - The provided X-SHA-256 does not match the request body"
   .section("PUT /media X-SHA-256", async ({
-    baseUrl, MUST, SHOULD, PUT, PUT_WITH_AUTH, STATUS, DESCRIPTOR,
+    baseUrl, MUST, SHOULD, ONE_OF, PUT, PUT_WITH_AUTH, STATUS, DESCRIPTOR,
     TRACK_UPLOAD, AUTH_REQUIRED,
   }) => {
     const keyPair = generateKeyPair();
@@ -115,7 +118,14 @@ export const { run } = BudTest("BUD-05", false)
       },
     });
 
-    MUST(STATUS(conflictRes, 409, "X-SHA-256 mismatch returns 409 Conflict"));
+    // Spec: "A server MAY use this value to enforce rejection policies", and the 409
+    // mapping lives in a SHOULD table. A server that ignores X-SHA-256 and stores the
+    // blob under its real hash is compliant — so accept success too, but track the
+    // blob for cleanup in that case so it doesn't leak.
+    SHOULD(ONE_OF(conflictRes.status, [409, 400, 401, 403], "X-SHA-256 mismatch returns 409 Conflict"));
+    if (conflictRes.status >= 200 && conflictRes.status < 300) {
+      TRACK_UPLOAD(freshBlob.sha256, keyPair);
+    }
   })
 
   // ── HEAD /media ────────────────────────────────────────────────────────
@@ -139,9 +149,13 @@ export const { run } = BudTest("BUD-05", false)
     // This is MAY — server might not implement HEAD /media
     MAY(STATUS(headRes1, 200, "HEAD /media with all headers returns 200"), { featureDetected: headRes1.status !== 404 });
 
-    // HEAD returns no body
+    // HEAD returns no body — not observable via fetch() (the platform discards HEAD
+    // response bodies), so this can never fail. Skip rather than report a fake pass.
     if (headRes1.status === 200) {
-      MUST(EQUALS(headRes1.body.length, 0, "HEAD /media returns no body"));
+      SKIP(
+        "HEAD /media returns no body",
+        "Not observable via fetch() — HEAD response bodies are discarded by the platform",
+      );
     }
 
     // HEAD without X-Content-Length → 411

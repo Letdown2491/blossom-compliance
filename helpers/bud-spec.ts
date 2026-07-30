@@ -153,7 +153,12 @@ export function SHOULD_NOT(check: CheckResult, opts?: { detail?: string }): bool
  */
 export function MAY(check: CheckResult, opts?: { detail?: string; featureDetected?: boolean }): boolean {
   const featureDetected = opts?.featureDetected ?? true;
-  
+
+  // Network/CORS failures are never a compliance signal — skip, don't warn.
+  if (check.fetchSkipped) {
+    return record(check.name, false, { skip: true, message: check.message, detail: check.detail, fetchSkipped: true });
+  }
+
   if (!featureDetected) {
     return record(check.name, false, { skip: true, message: "Optional feature not implemented" });
   }
@@ -270,8 +275,11 @@ export function HEADER(
   name: string,
   expected: string | typeof HEADER_DEFINED | typeof HEADER_MISSING | RegExp
 ): CheckResult {
-  const value = res.headers.get(name);
   const headerName = name.toLowerCase();
+  const fe = fetchErrorCheck(res, `header ${headerName}`);
+  if (fe) return fe;
+
+  const value = res.headers.get(name);
 
   if (expected === HEADER_DEFINED) {
     return {
@@ -315,8 +323,11 @@ export function HEADER_CONTAINS(
   name: string,
   substring: string
 ): CheckResult {
-  const value = res.headers.get(name);
   const headerName = name.toLowerCase();
+  const fe = fetchErrorCheck(res, `header ${headerName} contains "${substring}"`);
+  if (fe) return fe;
+
+  const value = res.headers.get(name);
   const passed = value !== null && value.toLowerCase().includes(substring.toLowerCase());
 
   return {
@@ -498,9 +509,29 @@ export function parseDescriptor(json: unknown): BlobDescriptor | null {
 }
 
 /**
+ * REACHABLE - Check that a request completed at the transport level.
+ * Unlike other combinators a fetch error is a hard FAIL here, not a skip:
+ * for BUD-00 "is the server reachable" the network error *is* the result.
+ */
+export function REACHABLE(res: ApiResponse, name: string): CheckResult {
+  if (res.fetchError) {
+    return { name, passed: false, message: `Server unreachable: ${res.fetchError}`, detail: res.fetchError };
+  }
+  return {
+    name,
+    passed: res.status > 0 && res.status < 500,
+    message: res.status > 0 && res.status < 500 ? undefined : `Expected a non-5xx HTTP response, got status ${res.status}`,
+    detail: resDetail(res),
+  };
+}
+
+/**
  * DESCRIPTOR - Check that response body is a valid Blob Descriptor.
  */
 export function DESCRIPTOR(res: ApiResponse, name?: string): CheckResult & { descriptor?: BlobDescriptor } {
+  const fe = fetchErrorCheck(res, name ?? "response body is a valid Blob Descriptor");
+  if (fe) return fe;
+
   const json = res.json();
   const descriptor = parseDescriptor(json);
   const passed = descriptor !== null;
@@ -555,6 +586,8 @@ export interface RequestOptions {
   body?: Uint8Array | string | null;
   headers?: Record<string, string>;
   baseUrl: string;
+  /** "manual" keeps 3xx responses observable instead of transparently following them. */
+  redirect?: RequestRedirect;
 }
 
 /**
@@ -850,6 +883,7 @@ export function BudTest(id: string, mandatory: boolean): BudTestBuilder {
             DESCRIPTOR,
             DESCRIPTOR_FIELDS,
             DESCRIPTOR_HASH,
+            REACHABLE,
             SECTION,
             AUTH_REQUIRED,
             TRACK_UPLOAD,
@@ -868,8 +902,9 @@ export function BudTest(id: string, mandatory: boolean): BudTestBuilder {
             try {
               await fn(ctx);
             } catch (err) {
-              // Record unhandled errors as failures
+              // Record unhandled errors as failures (warn only, for optional BUDs)
               record(name, false, {
+                warn: !isMandatoryBud,
                 message: err instanceof Error ? err.message : String(err),
                 detail: err instanceof Error ? err.stack : undefined,
               });
@@ -922,6 +957,14 @@ function headerDetail(headers: Headers, ...names: string[]): string {
 // ============================================================================
 
 export const UPLOAD_SUCCESS = [200, 201, 202] as const;
+
+/**
+ * Statuses that mean "this endpoint is not implemented here":
+ * 404 (route absent), 405 (route exists but not for this verb), 501 (explicit).
+ * Optional-BUD gates use this so a missing endpoint SKIPs instead of producing
+ * a wall of failures for features the server never claimed to support.
+ */
+export const NOT_IMPLEMENTED_STATUS: readonly number[] = [404, 405, 501];
 
 export function isUploadSuccess(status: number): boolean {
   return UPLOAD_SUCCESS.includes(status as any);

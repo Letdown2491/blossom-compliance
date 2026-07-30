@@ -9,8 +9,13 @@ import {
   ONE_OF,
   TRACK_UPLOAD,
   AUTH_REQUIRED,
+  type CheckResult,
+  NOT_IMPLEMENTED_STATUS,
 } from "./helpers/bud-spec.ts";
-import { generateKeyPair, buildAuthEvent, authHeader } from "./helpers/nostr.ts";
+// NOTE: BUD-09 defines no Authorization header for PUT /report — the signed kind:1984
+// event in the request body IS the authorization, and "report" is not a valid BUD-11
+// `t` verb. Sending one caused strict servers to 401 and silently skip the real checks.
+import { generateKeyPair } from "./helpers/nostr.ts";
 import { generateTestImage } from "./helpers/test-blob.ts";
 import { apiRequest } from "./helpers/http.ts";
 import { finalizeEvent, type EventTemplate } from "nostr-tools";
@@ -18,6 +23,19 @@ import { finalizeEvent, type EventTemplate } from "nostr-tools";
 export const budId = "BUD-09";
 export const mandatory = false;
 export const description = "Blob Report";
+
+/**
+ * 09.md: "Server MUST respond ... with a success code or a code in the 4xx/5xx range."
+ * Any 2xx, or anything in 400-599, satisfies the spec.
+ */
+function VALID_REPORT_STATUS(status: number, name: string): CheckResult {
+  const passed = (status >= 200 && status < 300) || (status >= 400 && status < 600);
+  return {
+    name,
+    passed,
+    message: passed ? undefined : `Expected a 2xx success or a 4xx/5xx status, got ${status}`,
+  };
+}
 
 function buildReportEvent(
   kp: ReturnType<typeof generateKeyPair>,
@@ -42,13 +60,12 @@ export const { run } = BudTest("BUD-09", false)
       const keyPair = generateKeyPair();
       const fakeHash = "a".repeat(64);
       const reportEvent = buildReportEvent(keyPair, [fakeHash]);
-      const auth = buildAuthEvent(keyPair, { t: "report", x: [fakeHash], server: baseUrl });
       const res = await apiRequest("PUT", "/report", {
         baseUrl,
         body: JSON.stringify(reportEvent),
-        headers: { Authorization: authHeader(auth), "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json" },
       });
-      return res.status !== 404 && res.status !== 501;
+      return !NOT_IMPLEMENTED_STATUS.includes(res.status);
     },
   })
 
@@ -80,15 +97,16 @@ export const { run } = BudTest("BUD-09", false)
 
     // Report the blob
     const reportEvent = buildReportEvent(keyPair, [blob.sha256]);
-    const auth = buildAuthEvent(keyPair, { t: "report", x: [blob.sha256], server: baseUrl });
     const reportRes = await apiRequest("PUT", "/report", {
       baseUrl,
       body: JSON.stringify(reportEvent),
-      headers: { Authorization: authHeader(auth), "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json" },
     });
 
     // Spec: "MUST respond with a success code or a code in the 4xx/5xx range"
-    MUST(ONE_OF(reportRes.status, [200, 201, 204, 400, 401, 403, 500], "PUT /report returns success or error code"));
+    // Spec: "Server MUST respond ... with a success code or a code in the 4xx/5xx range".
+    // A hardcoded list wrongly failed compliant servers returning 202/404/429/503/etc.
+    MUST(VALID_REPORT_STATUS(reportRes.status, "PUT /report returns success or error code"));
     if (reportRes.status < 400) {
       SHOULD(STATUS(reportRes, [200, 201, 204], "PUT /report returns success code for valid report"));
     }
@@ -123,14 +141,13 @@ export const { run } = BudTest("BUD-09", false)
 
     // Report both blobs in a single event
     const reportEvent = buildReportEvent(keyPair, [blob1.sha256, blob2.sha256]);
-    const auth = buildAuthEvent(keyPair, { t: "report", x: [blob1.sha256, blob2.sha256], server: baseUrl });
     const reportRes = await apiRequest("PUT", "/report", {
       baseUrl,
       body: JSON.stringify(reportEvent),
-      headers: { Authorization: authHeader(auth), "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json" },
     });
 
-    MUST(ONE_OF(reportRes.status, [200, 201, 204, 400, 401, 403, 500], "PUT /report with multiple x tags returns valid code"));
+    MUST(VALID_REPORT_STATUS(reportRes.status, "PUT /report with multiple x tags returns valid code"));
     if (reportRes.status < 400) {
       SHOULD(STATUS(reportRes, [200, 201, 204], "PUT /report with multiple x tags returns success code"));
     }
@@ -167,14 +184,13 @@ export const { run } = BudTest("BUD-09", false)
       content: "Report with event and pubkey tags",
     };
     const reportEvent = finalizeEvent(template, keyPair.sk);
-    const auth = buildAuthEvent(keyPair, { t: "report", x: [blob.sha256], server: baseUrl });
     const reportRes = await apiRequest("PUT", "/report", {
       baseUrl,
       body: JSON.stringify(reportEvent),
-      headers: { Authorization: authHeader(auth), "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json" },
     });
 
-    MUST(ONE_OF(reportRes.status, [200, 201, 204, 400, 401, 403, 500], "PUT /report with e/p tags returns valid code"));
+    MUST(VALID_REPORT_STATUS(reportRes.status, "PUT /report with e/p tags returns valid code"));
     if (reportRes.status < 400) {
       SHOULD(STATUS(reportRes, [200, 201, 204], "PUT /report with e/p tags returns success code"));
     }
@@ -187,15 +203,16 @@ export const { run } = BudTest("BUD-09", false)
     const keyPair = generateKeyPair();
     const fakeHash = "b".repeat(64);
     const reportEvent = buildReportEvent(keyPair, [fakeHash]);
-    const auth = buildAuthEvent(keyPair, { t: "report", x: [fakeHash], server: baseUrl });
     const reportRes = await apiRequest("PUT", "/report", {
       baseUrl,
       body: JSON.stringify(reportEvent),
-      headers: { Authorization: authHeader(auth), "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json" },
     });
 
     // Server should reject reports for non-existent blobs
-    MUST(STATUS_ERROR(reportRes, "PUT /report with non-existent blob returns error status"));
+    // BUD-09 does not require rejecting reports for unknown hashes — accepting one
+    // (e.g. queuing it for moderation) is explicitly allowed by "success code or 4xx/5xx".
+    MUST(VALID_REPORT_STATUS(reportRes.status, "PUT /report with non-existent blob returns a valid status"));
   })
 
   .build();

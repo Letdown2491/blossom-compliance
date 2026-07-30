@@ -15,6 +15,23 @@ export function generateKeyPair(): KeyPair {
   return { sk, skHex, pk };
 }
 
+/**
+ * BUD-11 (Tag scoping): the `server` tag value "MUST be a lowercase domain name
+ * only (e.g. `cdn.example.com`), not a full URL". Strip scheme, port, path.
+ */
+export function serverDomain(server: string): string {
+  try {
+    return new URL(server).hostname.toLowerCase();
+  } catch {
+    // Not a parseable URL — fall back to stripping scheme/path/port manually.
+    return server
+      .replace(/^[a-z][a-z0-9+.-]*:\/\//i, "")
+      .replace(/[/?#].*$/, "")
+      .replace(/:\d+$/, "")
+      .toLowerCase();
+  }
+}
+
 export function buildAuthEvent(
   keyPair: KeyPair,
   opts: {
@@ -26,10 +43,12 @@ export function buildAuthEvent(
   },
 ): NostrEvent {
   const now = Math.floor(Date.now() / 1000);
-  const server = opts.server.replace(/\/+$/, "");
+  const server = serverDomain(opts.server);
   const template: EventTemplate = {
     kind: 24242,
-    created_at: now,
+    // BUD-11 validation rule 2: created_at MUST be in the past.
+    // Backdate by 1s so servers with a slightly slower clock don't reject the token.
+    created_at: now - 1,
     tags: [
       ["t", opts.t],
       ["expiration", String(opts.expiration ?? now + 300)],

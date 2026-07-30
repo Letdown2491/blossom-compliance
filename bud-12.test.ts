@@ -30,12 +30,26 @@ export const { run } = BudTest("BUD-12", false)
     name: "Blob management endpoints exist",
     check: async (baseUrl) => {
       const keyPair = generateKeyPair();
+      // 12.md: GET /list is "optional and unrecommended", but "Servers MUST accept
+      // DELETE requests to the /<sha256> endpoint". Gating the whole BUD on /list
+      // meant a server implementing DELETE-without-/list skipped all DELETE tests.
+      // Treat the BUD as implemented if EITHER endpoint is present.
       const listAuth = buildAuthEvent(keyPair, { t: "list", server: baseUrl });
-      const res = await apiRequest("GET", `/list/${keyPair.pk}`, {
+      const listRes = await apiRequest("GET", `/list/${keyPair.pk}`, {
         baseUrl,
         headers: { Authorization: authHeader(listAuth) },
       });
-      return res.status !== 404;
+      if (listRes.status !== 404) return true;
+
+      const fakeHash = "a".repeat(64);
+      const delAuth = buildAuthEvent(keyPair, { t: "delete", x: [fakeHash], server: baseUrl });
+      const delRes = await apiRequest("DELETE", `/${fakeHash}`, {
+        baseUrl,
+        headers: { Authorization: authHeader(delAuth) },
+      });
+      // 404 here means "blob absent", which still indicates a routed DELETE endpoint;
+      // only 405/501 indicate the method genuinely isn't implemented.
+      return delRes.status !== 405 && delRes.status !== 501;
     },
   })
 
@@ -166,7 +180,8 @@ export const { run } = BudTest("BUD-12", false)
       baseUrl,
       headers: { Authorization: authHeader(listAuth) },
     });
-    MUST(STATUS(res, 400, "malformed limit param returns 400"));
+    // 12.md:25 "Servers SHOULD use the following status codes" — SHOULD, not MUST.
+    SHOULD(STATUS(res, 400, "malformed limit param returns 400"));
   })
 
   // ── DELETE /<sha256> success ───────────────────────────────────────────
@@ -215,7 +230,8 @@ export const { run } = BudTest("BUD-12", false)
       baseUrl,
       headers: { Authorization: authHeader(deleteAuth) },
     });
-    MUST(STATUS(res, 404, "DELETE non-existent blob returns 404"));
+    // SHOULD table (12.md:45); an idempotent 200/204 is a defensible implementation.
+    SHOULD(ONE_OF(res.status, [404, 200, 204], "DELETE non-existent blob returns 404"));
   })
 
   // ── DELETE without auth ────────────────────────────────────────────────
@@ -236,7 +252,8 @@ export const { run } = BudTest("BUD-12", false)
     if (uploadRes.authRequired) AUTH_REQUIRED();
 
     const noAuthRes = await DELETE(`/${blob.sha256}`, { baseUrl });
-    MUST(STATUS(noAuthRes, 401, "DELETE without auth returns 401"));
+    // Requiring authorization is a MAY per BUD-11, and 401 is in a SHOULD table here.
+    SHOULD(STATUS(noAuthRes, 401, "DELETE without auth returns 401"));
   })
 
   // ── DELETE with wrong x tag ────────────────────────────────────────────
@@ -263,7 +280,8 @@ export const { run } = BudTest("BUD-12", false)
       baseUrl,
       headers: { Authorization: authHeader(wrongAuth) },
     });
-    MUST(ONE_OF(res.status, [401, 403], "DELETE with wrong x tag returns 401 or 403"));
+    // Include 400: bud-11 accepts 400 for invalid tokens, so accept it here too.
+    MUST(ONE_OF(res.status, [400, 401, 403], "DELETE with wrong x tag returns 400/401/403"));
   })
 
   // ── Multiple x tags don't delete multiple blobs ────────────────────────

@@ -32,6 +32,7 @@ export async function apiRequest(
     body?: Uint8Array | string | null;
     headers?: Record<string, string>;
     baseUrl?: string;
+    redirect?: RequestRedirect;
   },
 ): Promise<ApiResponse> {
   const baseUrl = opts?.baseUrl;
@@ -77,7 +78,7 @@ export async function apiRequest(
 
   try {
     for (let attempt = 0; ; attempt++) {
-      res = await fetch(url, { method, headers, body });
+      res = await fetch(url, { method, headers, body, redirect: opts?.redirect ?? "follow" });
       const delay = getRetryDelay(res.status, res.headers, attempt);
       if (delay === null || attempt >= maxRetries) break;
       await new Promise((r) => setTimeout(r, delay));
@@ -93,6 +94,10 @@ export async function apiRequest(
   let bodyBytes: Uint8Array | null = null;
 
   if (method === "HEAD") {
+    // NOTE: per the Fetch standard a HEAD response body is always null, so a body
+    // sent by the server is NOT observable here. Do not assert emptiness on this.
+    bodyText = "";
+  } else if (res.status === 204 || res.status === 304 || (res.status >= 300 && res.status < 400 && opts?.redirect === "manual")) {
     bodyText = "";
   } else if (isBinary || contentType.includes("image/") || contentType.includes("octet-stream") || contentType.includes("application/pdf")) {
     const buf = await res.arrayBuffer();
@@ -140,12 +145,29 @@ export async function apiRequestWithAuthRetry(
     headers["X-SHA-256"] = opts.sha256;
   }
   const res = await apiRequest(method, path, { ...opts, headers });
-  if (res.status !== 401) {
+
+  // Retry with auth on any client error that plausibly means "authorization missing".
+  // Spec says 401, but real servers also answer 400 ("missing auth event") or 403.
+  // Previously only 401 triggered a retry, so those servers produced cascading false
+  // failures across the whole suite (every upload-dependent section aborted).
+  const MAYBE_NEEDS_AUTH = [400, 401, 403];
+  if (!MAYBE_NEEDS_AUTH.includes(res.status)) {
     return { res, authRequired: false };
   }
-  const server = opts.baseUrl?.replace(/\/+$/, "") ?? "";
+
+  const server = opts.baseUrl ?? "";
   const auth = buildAuthEvent(opts.keyPair, { t: opts.t, x: opts.x, server });
   const retryHeaders: Record<string, string> = { ...headers, Authorization: authHeader(auth) };
   const retryRes = await apiRequest(method, path, { ...opts, headers: retryHeaders });
-  return { res: retryRes, authRequired: true };
+
+  // The retry fixed it => the endpoint genuinely requires authorization.
+  if (retryRes.status >= 200 && retryRes.status < 300) {
+    return { res: retryRes, authRequired: true };
+  }
+  // Preserve prior behaviour for a spec-correct 401.
+  if (res.status === 401) {
+    return { res: retryRes, authRequired: true };
+  }
+  // Auth didn't help — the original non-401 status was the server's real answer.
+  return { res, authRequired: false };
 }

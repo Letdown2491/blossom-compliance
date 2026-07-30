@@ -3,6 +3,8 @@ import {
   MUST,
   SHOULD,
   MAY,
+  SKIP,
+  ONE_OF,
   PUT,
   PUT_WITH_AUTH,
   HEAD,
@@ -14,6 +16,7 @@ import {
   MATCHES,
   TRACK_UPLOAD,
   AUTH_REQUIRED,
+  NOT_IMPLEMENTED_STATUS,
 } from "./helpers/bud-spec.ts";
 import { generateKeyPair, buildAuthEvent, authHeader } from "./helpers/nostr.ts";
 import { generateTestImage } from "./helpers/test-blob.ts";
@@ -29,7 +32,7 @@ export const { run } = BudTest("BUD-07", false)
   // Spec: "endpoints MUST return 402 Payment Required when payment is needed"
   // Spec: "the server MUST include one or more X-{payment_method} header(s)"
   .section("402 Payment Required", async ({
-    baseUrl, MUST, SHOULD, PUT_WITH_AUTH, STATUS, TRACK_UPLOAD, AUTH_REQUIRED,
+    baseUrl, MUST, SHOULD, SKIP, PUT_WITH_AUTH, STATUS, TRACK_UPLOAD, AUTH_REQUIRED,
   }) => {
     const keyPair = generateKeyPair();
     const blob = await generateTestImage(baseUrl);
@@ -58,10 +61,11 @@ export const { run } = BudTest("BUD-07", false)
         ),
       );
     } else {
-      // Server doesn't require payment — upload should succeed
-      if (MUST(STATUS(uploadRes, [200, 201], "server does not require payment for upload"))) {
-        if (uploadRes.authRequired) AUTH_REQUIRED();
-      }
+      // Server doesn't require payment. Asserting upload success here would be
+      // testing a BUD-02 requirement inside BUD-07 — a server rejecting for an
+      // unrelated policy reason (403/415) is still BUD-07-compliant.
+      SKIP("server does not require payment for upload", "Server did not return 402 — payment flow not exercised");
+      if (uploadRes.status >= 200 && uploadRes.status < 300 && uploadRes.authRequired) AUTH_REQUIRED();
     }
   })
 
@@ -139,7 +143,7 @@ export const { run } = BudTest("BUD-07", false)
   // Spec: "HEAD endpoints are only used to retrieve blob or server information.
   //        They MUST NOT be retried with payment proof."
   .section("HEAD endpoints and payment", async ({
-    baseUrl, MUST, SHOULD, HEAD, STATUS, GREATER_THAN,
+    baseUrl, MUST, SHOULD, SKIP, HEAD, STATUS, GREATER_THAN,
   }) => {
     const keyPair = generateKeyPair();
     const hash = "a".repeat(64);
@@ -155,8 +159,12 @@ export const { run } = BudTest("BUD-07", false)
       },
     });
 
-    // HEAD /upload should return a valid status regardless of payment requirement
-    MUST(STATUS(res, [200, 401, 402, 403], "HEAD /upload returns valid status"));
+    // HEAD /upload is an optional BUD-06 endpoint — a server without it returns 404,
+    // and the BUD-06 table also permits 400/411/413/415/429/503. Only the 402 branch
+    // below is a genuine BUD-07 requirement.
+    if (NOT_IMPLEMENTED_STATUS.includes(res.status)) {
+      SKIP("HEAD /upload returns valid status", "Server does not implement HEAD /upload (BUD-06)");
+    }
 
     if (res.status === 402) {
       // Spec: 402 on HEAD must still include payment method headers
@@ -178,7 +186,7 @@ export const { run } = BudTest("BUD-07", false)
   // Spec: "If the client fails to provide the payment proof the server MUST
   //        respond with 400 Bad Request and include a X-Reason header"
   .section("Invalid payment proof", async ({
-    baseUrl, MUST, SHOULD, PUT, STATUS, GREATER_THAN,
+    baseUrl, MUST, SHOULD, ONE_OF, PUT, STATUS, GREATER_THAN, HEADER, HEADER_DEFINED, TRACK_UPLOAD,
   }) => {
     const keyPair = generateKeyPair();
     const blob = await generateTestImage(baseUrl);
@@ -193,11 +201,16 @@ export const { run } = BudTest("BUD-07", false)
       },
     });
 
-    // Server either accepts (no payment required) or rejects invalid proof
-    MUST(STATUS(res, [200, 201, 400, 401, 402, 403], "upload with invalid payment proof returns valid status"));
+    // Server either accepts (no payment required) or rejects the invalid proof.
+    SHOULD(ONE_OF(res.status, [200, 201, 202, 400, 401, 402, 403, 413, 415, 429], "upload with invalid payment proof returns valid status"));
+    if (res.status >= 200 && res.status < 300) TRACK_UPLOAD(blob.sha256, keyPair);
 
     if (res.status === 400) {
-      // Spec: "include a X-Reason header with a human-readable message"
+      // Spec: on a failed payment proof the server "MUST respond with 400 ... and
+      // include a X-Reason header". Presence is the requirement — previously this only
+      // checked non-emptiness *if* the header happened to be present, so a 400 with no
+      // X-Reason at all silently passed.
+      MUST(HEADER(res, "x-reason", HEADER_DEFINED));
       const reason = res.headers.get("x-reason");
       if (reason !== null) {
         SHOULD(GREATER_THAN(reason.length, 0, "X-Reason is human-readable on invalid payment"));
