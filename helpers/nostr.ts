@@ -1,5 +1,5 @@
 import { generateSecretKey, getPublicKey, finalizeEvent, NostrEvent, EventTemplate } from "nostr-tools";
-import { bytesToHex } from "nostr-tools/utils";
+import { bytesToHex, hexToBytes } from "nostr-tools/utils";
 import { base64, base64url } from "@scure/base";
 
 export interface KeyPair {
@@ -9,7 +9,8 @@ export interface KeyPair {
 }
 
 export function generateKeyPair(): KeyPair {
-  const sk = generateSecretKey();
+  const pinnedSk = typeof process !== "undefined" ? process.env.BLOSSOM_TEST_SK : undefined;
+  const sk = pinnedSk ? hexToBytes(pinnedSk) : generateSecretKey();
   const skHex = bytesToHex(sk);
   const pk = getPublicKey(sk);
   return { sk, skHex, pk };

@@ -17,6 +17,16 @@ npx blossom-compliance https://host1.com https://host2.com
 
 This runs all BUD test modules and writes an HTML report to `report/index.html` and raw JSON to `report/results.json`.
 
+### Pinning the Test Identity
+
+By default the suite signs with a freshly generated random key. Members-only or whitelist-gated Blossom servers (for example hanami) reject uploads from unknown pubkeys, so to test them you need to pin the suite's signing identity to a key whose npub the server has whitelisted:
+
+```bash
+BLOSSOM_TEST_SK=<hex secret key> npx blossom-compliance https://your-server.com
+```
+
+Behavior without the env var is unchanged.
+
 ## Running from Source
 
 ```bash
