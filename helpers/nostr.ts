@@ -8,8 +8,19 @@ export interface KeyPair {
   pk: string;
 }
 
+/** A nostr secret key is 32 bytes, i.e. exactly 64 hex characters. */
+const SK_HEX_RE = /^[0-9a-fA-F]{64}$/;
+
 export function generateKeyPair(): KeyPair {
   const pinnedSk = typeof process !== "undefined" ? process.env.BLOSSOM_TEST_SK : undefined;
+  // Validate before handing off to hexToBytes, which otherwise throws deep inside
+  // nostr-tools with a stack trace that gives no hint about the env var.
+  if (pinnedSk && !SK_HEX_RE.test(pinnedSk)) {
+    throw new Error(
+      `BLOSSOM_TEST_SK must be a 64-character hex secret key (32 bytes); got ${pinnedSk.length} character(s). ` +
+        `Generate one with: openssl rand -hex 32`,
+    );
+  }
   const sk = pinnedSk ? hexToBytes(pinnedSk) : generateSecretKey();
   const skHex = bytesToHex(sk);
   const pk = getPublicKey(sk);

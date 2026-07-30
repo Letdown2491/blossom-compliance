@@ -5,6 +5,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `BLOSSOM_TEST_SK` environment variable pins the suite's signing identity to a given
+  hex secret key, so members-only and whitelist-gated servers can be tested. When unset,
+  a random key is generated per keypair as before.
+  Thanks [@Letdown2491](https://github.com/Letdown2491) ([#1]).
+
+### Fixed
+
+- `BLOSSOM_TEST_SK` is now validated as 64 hex characters up front. An invalid value
+  previously threw from deep inside `nostr-tools` with a stack trace that never
+  mentioned the environment variable.
+
+[#1]: https://github.com/v0l/blossom-compliance/pull/1
+
 ## [1.3.0] - 2026-07-30
 
 A spec-accuracy audit of the whole suite against the BUD documents. Several tests
