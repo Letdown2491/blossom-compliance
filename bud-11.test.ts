@@ -336,6 +336,50 @@ export const { run } = BudTest("BUD-11", false)
       SKIP("token with wrong server tag is rejected", "Server does not require authorization on PUT /upload");
       if (wrongServerRes.status === 200 || wrongServerRes.status === 201) TRACK_UPLOAD(blob.sha256, keyPair);
     }
+
+    // Test 3: Several server tags where only one names this server. The spec
+    // says "at least one" — a server that only reads the first tag, or demands
+    // that every tag match, wrongly rejects this token.
+    const multiBlob = await generateTestImage(baseUrl);
+    const multiServerAuth = buildAuthEvent(keyPair, {
+      t: "upload",
+      x: [multiBlob.sha256],
+      server: ["not-this-server.example", serverDomain, "also-not-this-server.example"],
+    });
+    const multiRes = await apiRequest("PUT", "/upload", {
+      baseUrl,
+      body: multiBlob.data,
+      headers: {
+        Authorization: authHeader(multiServerAuth),
+        "Content-Type": "image/png",
+        "X-SHA-256": multiBlob.sha256,
+      },
+    });
+    if (multiRes.status === 200 || multiRes.status === 201) {
+      TRACK_UPLOAD(multiBlob.sha256, keyPair);
+    }
+    MUST(STATUS(multiRes, [200, 201], "token with several server tags, one matching, is accepted"));
+
+    // Test 4: No server tag at all. The rule is conditional on "one or more
+    // server tags" being present — an unscoped token is valid on any server.
+    const unscopedBlob = await generateTestImage(baseUrl);
+    const unscopedAuth = buildAuthEvent(keyPair, {
+      t: "upload",
+      x: [unscopedBlob.sha256],
+    });
+    const unscopedRes = await apiRequest("PUT", "/upload", {
+      baseUrl,
+      body: unscopedBlob.data,
+      headers: {
+        Authorization: authHeader(unscopedAuth),
+        "Content-Type": "image/png",
+        "X-SHA-256": unscopedBlob.sha256,
+      },
+    });
+    if (unscopedRes.status === 200 || unscopedRes.status === 201) {
+      TRACK_UPLOAD(unscopedBlob.sha256, keyPair);
+    }
+    MUST(STATUS(unscopedRes, [200, 201], "token with no server tag is accepted"));
   })
 
   // ── DELETE /<sha256> with correct auth ─────────────────────────────────

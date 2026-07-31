@@ -49,13 +49,21 @@ export function buildAuthEvent(
   opts: {
     t: "get" | "upload" | "list" | "delete" | "media" | "report";
     x?: string[];
-    server: string;
+    /**
+     * Server(s) to scope the token to. An array emits one `server` tag per
+     * entry; omitting it emits none (BUD-11: an unscoped token is valid on
+     * any server). Callers making real requests should always pass the target.
+     */
+    server?: string | string[];
     expiration?: number;
     content?: string;
   },
 ): NostrEvent {
   const now = Math.floor(Date.now() / 1000);
-  const server = serverDomain(opts.server);
+  const servers =
+    opts.server === undefined
+      ? []
+      : (Array.isArray(opts.server) ? opts.server : [opts.server]).map(serverDomain);
   const template: EventTemplate = {
     kind: 24242,
     // BUD-11 validation rule 2: created_at MUST be in the past.
@@ -74,7 +82,9 @@ export function buildAuthEvent(
     }
   }
 
-  template.tags.push(["server", server]);
+  for (const server of servers) {
+    template.tags.push(["server", server]);
+  }
 
   return finalizeEvent(template, keyPair.sk);
 }
